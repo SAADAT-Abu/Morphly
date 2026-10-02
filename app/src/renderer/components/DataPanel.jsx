@@ -10,6 +10,7 @@ import React, { useState } from "react";
 import { useStore } from "../store";
 import { DATASET_KINDS, blankDataset, parseTable, datasetFromRows, rowCount } from "../lib/datasets";
 import { guessShape } from "../lib/shapeGuess";
+import DeriveDialog from "./DeriveDialog";
 
 export default function DataPanel({ onGraph, flash }) {
   const datasets = useStore((s) => s.datasets);
@@ -24,6 +25,8 @@ export default function DataPanel({ onGraph, flash }) {
   // nearly always wants: the columns already say what they are. The two named
   // shapes stay for an empty table, where there is no file to read.
   const [kind, setKind] = useState("auto");
+  // The dataset being rearranged, if any.
+  const [deriving, setDeriving] = useState(null);
 
   // Graphs on every page, the active one live.
   const graphs = pages
@@ -89,6 +92,13 @@ export default function DataPanel({ onGraph, flash }) {
                 </button>
                 <button
                   className="ghost small"
+                  title="Build a new table from this one: pick what the columns mean and which rows to use"
+                  onClick={() => setDeriving(d.id)}
+                >
+                  Rearrange…
+                </button>
+                <button
+                  className="ghost small"
                   disabled={n > 0}
                   title={n > 0 ? "Remove its graphs first" : "Remove this data from the figure"}
                   onClick={() => deleteDataset(d.id)}
@@ -119,6 +129,17 @@ export default function DataPanel({ onGraph, flash }) {
           </div>
         </div>
       </div>
+      {deriving && datasets.some((d) => d.id === deriving) && (
+        <DeriveDialog
+          dataset={datasets.find((d) => d.id === deriving)}
+          onClose={() => setDeriving(null)}
+          onMake={(made) => {
+            setDeriving(null);
+            openData(addDataset(made));
+            flash?.(`Made ${made.name}, ${DATASET_KINDS[made.kind].label.toLowerCase()}`);
+          }}
+        />
+      )}
     </div>
   );
 }

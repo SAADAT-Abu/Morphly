@@ -13,6 +13,30 @@ Planned work is described in the [roadmap](README.md#roadmap).
 
 ### Added
 
+- **Values can be excluded.** Alt-click a value in the data table, or press
+  Ctrl+E in it, and it stays in the table, struck through, while every graph and
+  every test behaves as though the cell were empty. Keeping the number visible
+  is the point: a figure should carry a record of what was left out rather than
+  relying on somebody remembering. The count of excluded values is shown above
+  the table so they cannot be forgotten when scrolled out of sight.
+
+- **A graph can draw some of the groups rather than all of them.** The graph
+  panel lists the groups with a checkbox each. Leaving one out changes that
+  graph only, not the data and not any other graph drawn from the same table,
+  and the statistics are run on exactly what is drawn. Brackets already chosen
+  stay where they were.
+
+- **A table can be rearranged into the shape a graph needs.** Tables arrive one
+  row per measurement, which is how R, pandas and most instruments write them,
+  and Morphly's graphs want one column per group. Rearrange takes the columns
+  you have and asks what they mean: which holds the values, which names the
+  group, which names the condition or the series. Rows can be narrowed by rule,
+  either a range of row numbers, a column compared with a value, or one column
+  compared with another, and rules combine so each one narrows further. A
+  preview of the table that would be made is shown as the choices are set, and
+  the original table is left alone. The table it makes is made once rather than
+  kept tied to its source, so editing the original means making it again.
+
 - **Morphly reads the shape of an imported table.** Until now you had to say
   which of the eight shapes you had before Morphly had looked at the file, and
   the Data tab offered only two of them, so a grouped design or a survival

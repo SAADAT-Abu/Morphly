@@ -1037,6 +1037,18 @@ input.swatch-hex:focus { border-color: var(--accent); background: var(--panel); 
 .read-row.warn .read-mark { color: #ffca7a; }
 .read-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .read-sep { height: 1px; background: var(--border); margin: 2px 0; }
+/* Make a table from another table. */
+.derive-modal { width: min(880px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+.derive-body { display: flex; gap: 18px; }
+.derive-column { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.derive-rules-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; }
+.derive-rule { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.derive-rule select, .derive-rule input { min-width: 0; flex: 1 1 90px; }
+.derive-rule input[type="number"] { flex: 0 0 68px; }
+.derive-preview {
+  border-top: 1px solid var(--border); padding-top: 10px; max-height: 220px; overflow: auto;
+}
+.hint.warn { color: #ffca7a; }
 /* Which groups a graph draws. */
 .group-picks { display: flex; flex-direction: column; gap: 4px; }
 .group-picks .check { display: flex; align-items: center; gap: 8px; font-size: 12px; }

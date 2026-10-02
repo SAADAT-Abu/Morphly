@@ -1037,6 +1037,13 @@ input.swatch-hex:focus { border-color: var(--accent); background: var(--panel); 
 .read-row.warn .read-mark { color: #ffca7a; }
 .read-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .read-sep { height: 1px; background: var(--border); margin: 2px 0; }
+/* A long table typed by hand, with the spread that would make it graphable. */
+.grid-suggest {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  border: 1px solid var(--accent); border-radius: 8px; background: #223457;
+  padding: 8px 12px; margin: 0 0 8px; font-size: 12px;
+}
+.grid-suggest p { margin: 0; flex: 1; min-width: 220px; line-height: 1.4; }
 /* What Morphly made of the table's shape, offered rather than applied. */
 .read-suggest {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;

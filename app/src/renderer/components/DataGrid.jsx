@@ -15,7 +15,7 @@
  */
 
 import React, { useRef } from "react";
-import { rowCount, parseTable, isNumeric, hasLabelColumn, textColumns, DATASET_KINDS } from "../lib/datasets";
+import { rowCount, parseTable, isNumeric, hasLabelColumn, textColumns, suggestSpread, DATASET_KINDS } from "../lib/datasets";
 import { columnSummaries } from "../lib/analysis";
 import { columnNumbers } from "../lib/datasets";
 import { geometricMean, coefficientOfVariation, shape } from "../lib/stats";
@@ -92,8 +92,26 @@ export default function DataGrid({ dataset, onOp, colours = [], extended = false
     }
   };
 
+  // A long table typed by hand: one column names the rows, the other holds every
+  // number, so every graph drawn from it is a single box. Offer the spread that
+  // importing the same table would have done.
+  const spread = suggestSpread(dataset);
+
   return (
     <div className="data-grid-wrap">
+      {spread && (
+        <div className="grid-suggest">
+          <p>
+            <strong>{dataset.columns[spread.labelCol].name || "The first column"}</strong> names each row rather than
+            measuring it, so there is only one column of numbers to draw. Split it into{" "}
+            {spread.labels.length === 2 ? "two groups" : `${spread.labels.length} groups`}?
+          </p>
+          <button className="ghost small" onClick={() => onOp({ op: "spread", ...spread }, { commit: true })}>
+            Split into {spread.labels.slice(0, 3).join(", ")}
+            {spread.labels.length > 3 ? ` and ${spread.labels.length - 3} more` : ""}
+          </button>
+        </div>
+      )}
       <table className="data-grid" ref={tableRef}>
         <thead>
           <tr>

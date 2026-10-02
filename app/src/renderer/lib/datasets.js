@@ -387,6 +387,17 @@ export function applyDatasetOp(dataset, op) {
       return { ...dataset, name: String(op.name ?? "") };
     case "setKind":
       return DATASET_KINDS[op.kind] ? { ...dataset, kind: op.kind } : dataset;
+    case "spread": {
+      // Long format into groups. The label and value columns are replaced by
+      // one column per label, so the other columns of a wider table would have
+      // nowhere to go: only the two named columns survive, and the caller is
+      // expected to have checked that is what the table is.
+      const { labelCol = 0, valueCol = 1 } = op;
+      if (!columns[labelCol] || !columns[valueCol] || labelCol === valueCol) return dataset;
+      const spread = spreadColumns(columns[labelCol].values, columns[valueCol].values);
+      if (spread.length < 2) return dataset;
+      return createDataset({ id: dataset.id, name: dataset.name, kind: "groups", columns: spread });
+    }
     default:
       return dataset;
   }
@@ -468,12 +479,11 @@ export function datasetFromRows(rows, { kind = "groups", name = "Imported data" 
     const firstIsLabels = body.every((r) => r[0] !== "" && !isNumeric(r[0]));
     const secondIsNumbers = body.every((r) => r[1] === "" || isNumeric(r[1]));
     if (firstIsLabels && secondIsNumbers) {
-      const groups = new Map();
-      for (const [label, value] of body) {
-        if (!groups.has(label)) groups.set(label, []);
-        groups.get(label).push(value);
-      }
-      return createDataset({ name, kind, columns: [...groups].map(([label, values]) => ({ name: label, values })) });
+      return createDataset({
+        name,
+        kind,
+        columns: spreadColumns(body.map((r) => r[0]), body.map((r) => r[1])),
+      });
     }
   }
 
@@ -496,6 +506,46 @@ export function datasetFromRows(rows, { kind = "groups", name = "Imported data" 
     values: body.map((r) => r[i] ?? ""),
   }));
   return createDataset({ name, kind, columns });
+}
+
+/**
+ * One column per label: the long format a label column and a value column
+ * describe, turned into the groups Morphly draws.
+ *
+ * Labels keep the order they first appear in, so the graph reads down the table
+ * rather than alphabetically. A row whose label is blank belongs to no group and
+ * is left out.
+ */
+export function spreadColumns(labels, values) {
+  const groups = new Map();
+  labels.forEach((raw, i) => {
+    const label = String(raw ?? "").trim();
+    if (label === "") return;
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(String(values[i] ?? ""));
+  });
+  return [...groups].map(([name, vals]) => ({ name, values: vals }));
+}
+
+/**
+ * Whether a dataset is a long table waiting to be spread.
+ *
+ * Importing a two column long table already spreads it, but a table typed by
+ * hand never went through the importer, so one column names the rows and the
+ * other holds every number and the graph draws a single box. Returns what the
+ * spread would do, or null when the dataset is not that shape.
+ */
+export function suggestSpread(dataset) {
+  if (dataset?.kind !== "groups" || dataset.columns.length !== 2) return null;
+  const described = describeColumns(dataset);
+  const labelCol = described.findIndex((c) => c.numbers === 0 && c.other >= 2);
+  const valueCol = described.findIndex((c) => c.numbers >= 2 && c.other === 0);
+  if (labelCol < 0 || valueCol < 0 || labelCol === valueCol) return null;
+  const groups = spreadColumns(dataset.columns[labelCol].values, dataset.columns[valueCol].values);
+  // One label is not a comparison, and labels that never repeat would give a
+  // column of one value each, which is the table it already has.
+  if (groups.length < 2 || groups.every((g) => g.values.length < 2)) return null;
+  return { labelCol, valueCol, labels: groups.map((g) => g.name) };
 }
 
 /**

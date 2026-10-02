@@ -15,6 +15,10 @@ import {
   describeColumns,
   spreadColumns,
   suggestSpread,
+  isExcluded,
+  cellNumber,
+  excludedCount,
+  plottedGroups,
 } from "./datasets";
 import { analyseGroups } from "./analysis";
 
@@ -327,5 +331,130 @@ describe("the symptom the spread exists to fix", () => {
     expect(after.error).toBeFalsy();
     expect(columnNumbers(out, 0)).toHaveLength(4);
     expect(columnNumbers(out, 1)).toHaveLength(4);
+  });
+});
+
+describe("excluding a value", () => {
+  const ds = () =>
+    createDataset({
+      kind: "groups",
+      columns: [
+        { name: "Control", values: ["98", "101", "95"] },
+        { name: "Drug", values: ["64", "61", "68"] },
+      ],
+    });
+
+  it("leaves the number in the table and out of the numbers", () => {
+    const out = applyDatasetOp(ds(), { op: "exclude", row: 1, col: 0 });
+    expect(out.columns[0].values[1]).toBe("101");
+    expect(isExcluded(out, 0, 1)).toBe(true);
+    expect(columnNumbers(out, 0)).toEqual([98, 95]);
+    expect(Number.isNaN(cellNumber(out, 0, 1))).toBe(true);
+    expect(excludedCount(out)).toBe(1);
+  });
+
+  it("puts it back", () => {
+    let out = applyDatasetOp(ds(), { op: "exclude", row: 1, col: 0 });
+    out = applyDatasetOp(out, { op: "exclude", row: 1, col: 0, on: false });
+    expect(columnNumbers(out, 0)).toEqual([98, 101, 95]);
+    expect(excludedCount(out)).toBe(0);
+    // With nothing excluded the key is gone, so a figure that never used the
+    // feature is written exactly as it was before.
+    expect("excluded" in out.columns[0]).toBe(false);
+  });
+
+  it("does nothing when the value is already in that state", () => {
+    const start = ds();
+    expect(applyDatasetOp(start, { op: "exclude", row: 0, col: 0, on: false })).toBe(start);
+    const once = applyDatasetOp(start, { op: "exclude", row: 0, col: 0 });
+    expect(applyDatasetOp(once, { op: "exclude", row: 0, col: 0, on: true })).toBe(once);
+  });
+
+  it("keeps paired rows and column numbers agreeing", () => {
+    // completeRows and columnNumbers must take the same view, or a paired test
+    // would use a value the graph does not draw.
+    const out = applyDatasetOp(ds(), { op: "exclude", row: 1, col: 1 });
+    expect(columnNumbers(out, 1)).toEqual([64, 68]);
+    expect(completeRows(out, [0, 1])).toEqual([
+      [98, 64],
+      [95, 68],
+    ]);
+  });
+
+  it("follows its value up a row when a row above is deleted", () => {
+    let out = applyDatasetOp(ds(), { op: "exclude", row: 2, col: 0 });
+    out = applyDatasetOp(out, { op: "removeRow", row: 0 });
+    expect(out.columns[0].values).toEqual(["101", "95"]);
+    expect(isExcluded(out, 0, 1)).toBe(true);
+    expect(columnNumbers(out, 0)).toEqual([101]);
+  });
+
+  it("survives the spread into groups", () => {
+    const long = createDataset({
+      kind: "groups",
+      columns: [
+        { name: "Cell", values: ["A", "A", "B", "B"] },
+        { name: "Value", values: ["5.1", "4.8", "2.2", "2.6"], excluded: [false, true, false, false] },
+      ],
+    });
+    const out = applyDatasetOp(long, { op: "spread", ...suggestSpread(long) });
+    expect(out.columns[0].values).toEqual(["5.1", "4.8"]);
+    expect(columnNumbers(out, 0)).toEqual([5.1]);
+    expect(columnNumbers(out, 1)).toEqual([2.2, 2.6]);
+  });
+
+  it("leaves a group out of the statistics once every value in it is excluded", () => {
+    let out = ds();
+    for (const row of [0, 1, 2]) out = applyDatasetOp(out, { op: "exclude", row, col: 1 });
+    expect(analyseGroups(out).error).toBeTruthy();
+  });
+});
+
+describe("the groups a graph draws", () => {
+  const three = createDataset({
+    kind: "groups",
+    columns: [
+      { name: "Control", values: ["98", "101", "95"] },
+      { name: "Drug", values: ["64", "61", "68"] },
+      { name: "Vehicle", values: ["94", "97", "99"] },
+    ],
+  });
+
+  it("draws every column with numbers by default", () => {
+    expect(plottedGroups(three)).toEqual([0, 1, 2]);
+    expect(plottedGroups(three, {})).toEqual([0, 1, 2]);
+    expect(plottedGroups(three, { hiddenColumns: [] })).toEqual([0, 1, 2]);
+  });
+
+  it("leaves out the columns the graph names", () => {
+    expect(plottedGroups(three, { hiddenColumns: [1] })).toEqual([0, 2]);
+    expect(plottedGroups(three, { hiddenColumns: [0, 2] })).toEqual([1]);
+  });
+
+  it("still leaves out a column with no numbers in it", () => {
+    const withText = applyDatasetOp(three, { op: "addColumn", name: "Note" });
+    expect(plottedGroups(withText)).toEqual([0, 1, 2]);
+  });
+
+  it("names a column that was never there, harmlessly", () => {
+    expect(plottedGroups(three, { hiddenColumns: [7] })).toEqual([0, 1, 2]);
+  });
+
+  it("runs the statistics on exactly the groups drawn", () => {
+    const all = analyseGroups(three);
+    const two = analyseGroups(three, { hidden: [2] });
+    expect(all.comparisons).toHaveLength(3);
+    expect(two.comparisons).toHaveLength(1);
+    // Comparison keys are dataset column indices, so hiding a column does not
+    // move the brackets a user has already chosen.
+    expect(two.comparisons[0].key).toBe("0-1");
+    expect(all.comparisons.map((c) => c.key)).toContain("0-1");
+  });
+
+  it("agrees with exclusion: a hidden group and an emptied group both go", () => {
+    let emptied = three;
+    for (const row of [0, 1, 2]) emptied = applyDatasetOp(emptied, { op: "exclude", row, col: 2 });
+    expect(plottedGroups(emptied)).toEqual([0, 1]);
+    expect(plottedGroups(three, { hiddenColumns: [2] })).toEqual([0, 1]);
   });
 });

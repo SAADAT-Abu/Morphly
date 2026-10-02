@@ -15,7 +15,17 @@
  */
 
 import React, { useRef } from "react";
-import { rowCount, parseTable, isNumeric, hasLabelColumn, textColumns, suggestSpread, DATASET_KINDS } from "../lib/datasets";
+import {
+  rowCount,
+  parseTable,
+  isNumeric,
+  hasLabelColumn,
+  textColumns,
+  suggestSpread,
+  isExcluded,
+  excludedCount,
+  DATASET_KINDS,
+} from "../lib/datasets";
 import { columnSummaries } from "../lib/analysis";
 import { columnNumbers } from "../lib/datasets";
 import { geometricMean, coefficientOfVariation, shape } from "../lib/stats";
@@ -82,7 +92,17 @@ export default function DataGrid({ dataset, onOp, colours = [], extended = false
     editing.current = null;
   };
 
+  // Excluding a value: alt-click it, or press Ctrl+E (Cmd+E) in it. The number
+  // stays in the table, struck through, and leaves every graph and every test.
+  const toggleExclude = (row, col) =>
+    onOp({ op: "exclude", row, col, on: !isExcluded(dataset, col, row) }, { commit: true });
+
   const onKeyDown = (e, row, col) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "e" || e.key === "E")) {
+      e.preventDefault();
+      toggleExclude(row, col);
+      return;
+    }
     if (e.key === "Enter" || e.key === "ArrowDown") {
       e.preventDefault();
       focusCell(row + 1, col);
@@ -96,9 +116,16 @@ export default function DataGrid({ dataset, onOp, colours = [], extended = false
   // number, so every graph drawn from it is a single box. Offer the spread that
   // importing the same table would have done.
   const spread = suggestSpread(dataset);
+  const excluded = excludedCount(dataset);
 
   return (
     <div className="data-grid-wrap">
+      {excluded > 0 && (
+        <p className="grid-note">
+          {excluded === 1 ? "1 value is excluded" : `${excluded} values are excluded`}: still in the table, left out of
+          every graph and test. Alt-click or Ctrl+E to put one back.
+        </p>
+      )}
       {spread && (
         <div className="grid-suggest">
           <p>
@@ -173,8 +200,24 @@ export default function DataGrid({ dataset, onOp, colours = [], extended = false
               {dataset.columns.map((column, col) => {
                 const value = column.values[row] ?? "";
                 const bad = !isWords(col) && value.trim() !== "" && !isNumeric(value);
+                const out = isExcluded(dataset, col, row);
                 return (
-                  <td key={col} className={bad ? "bad" : undefined}>
+                  <td
+                    key={col}
+                    className={[bad ? "bad" : "", out ? "excluded" : ""].filter(Boolean).join(" ") || undefined}
+                    title={
+                      out
+                        ? "Excluded: left out of graphs and tests. Alt-click or Ctrl+E to put it back."
+                        : value.trim() === ""
+                        ? undefined
+                        : "Alt-click or Ctrl+E to exclude this value"
+                    }
+                    onClickCapture={(e) => {
+                      if (!e.altKey) return;
+                      e.preventDefault();
+                      toggleExclude(row, col);
+                    }}
+                  >
                     <input
                       className="cell"
                       data-row={row}

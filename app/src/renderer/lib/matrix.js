@@ -15,7 +15,7 @@
 
 import normalcdf from "@stdlib/stats-base-dists-normal-cdf";
 import tquantile from "@stdlib/stats-base-dists-t-quantile";
-import { parseNumber, rowCount } from "./datasets";
+import { cellNumber, parseNumber, rowCount } from "./datasets";
 import { mean, pearson, spearman } from "./stats";
 
 const normalUpper = (z) => 1 - normalcdf(z, 0, 1);
@@ -48,7 +48,7 @@ export function tableMatrix(dataset, { columns = numericColumns(dataset) } = {})
   const rowNames = [];
   const rows = [];
   for (let r = 0; r < rowCount(dataset); r += 1) {
-    const values = columns.map((c) => parseNumber(dataset.columns[c]?.values[r]));
+    const values = columns.map((c) => cellNumber(dataset, c, r));
     if (!values.every(Number.isFinite)) continue;
     rowNames.push(String(dataset.columns[0]?.values[r] ?? "").trim() || `Row ${rows.length + 1}`);
     rows.push(values);

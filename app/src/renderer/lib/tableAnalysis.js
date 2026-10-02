@@ -14,7 +14,7 @@
  */
 
 import { adjustBenjaminiHochberg, adjustBonferroni, formatStat, formatP } from "./stats";
-import { parseNumber, rowCount } from "./datasets";
+import { cellNumber, parseNumber, rowCount } from "./datasets";
 import {
   tableMatrix,
   numericColumns,
@@ -310,7 +310,7 @@ export function analyseTable(dataset, plot = {}) {
             const of = [];
             let seen = 0;
             for (let r = 0; r < rowCount(dataset); r += 1) {
-              const values = chosen.map((c) => parseNumber(dataset.columns[c]?.values[r]));
+              const values = chosen.map((c) => cellNumber(dataset, c, r));
               if (!values.every(Number.isFinite)) continue;
               const label = String(all[r] ?? "").trim() || "Ungrouped";
               if (!names.includes(label)) names.push(label);

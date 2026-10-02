@@ -156,6 +156,10 @@ export function survivalGroups(dataset, parse) {
   const rows = timeColumn?.values.length ?? 0;
   const byGroup = new Map();
   for (let row = 0; row < rows; row += 1) {
+    // An excluded time excludes the subject: there is no curve to put them on.
+    // Read from the column directly, since this module is given its own number
+    // parser rather than importing the dataset helpers.
+    if (timeColumn.excluded?.[row]) continue;
     const time = parse(timeColumn.values[row]);
     if (!Number.isFinite(time)) continue;
     const raw = String(eventColumn?.values[row] ?? "").trim().toLowerCase();

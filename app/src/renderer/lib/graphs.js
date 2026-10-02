@@ -44,6 +44,7 @@ export function graphAnalysis(element, dataset) {
     paired: Boolean(plot.paired),
     normality: plot.normality ?? "shapiro",
     control: plot.control ?? 0,
+    hidden: plot.hiddenColumns ?? [],
   });
 }
 

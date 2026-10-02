@@ -13,6 +13,20 @@ Planned work is described in the [roadmap](README.md#roadmap).
 
 ### Added
 
+- **Morphly reads the shape of an imported table.** Until now you had to say
+  which of the eight shapes you had before Morphly had looked at the file, and
+  the Data tab offered only two of them, so a grouped design or a survival
+  table imported there was read as groups and quietly misread. The columns
+  already say what they are: whether they hold numbers, whether their values
+  repeat, whether the first one rises in equal steps like an axis. Morphly now
+  works that out and says which shape it thinks it is and why, in the Insert
+  Graph dialog beside the separator and decimal mark it already reports, and in
+  the Data tab, which reads from the file by default. It is a suggestion and
+  the shape picker still decides. A long table, the kind R and pandas write
+  with one column of values labelled by two others, is recognised and named as
+  such rather than guessed at, because Morphly wants one column per condition
+  and reading it any other way would put condition names in a data column.
+
 - **The Linux build can update itself in place.** The AppImage now carries
   update information and ships a `.zsync` file beside it, so AppImageUpdate,
   `appimageupdatetool` or Gear Lever can fetch only the parts that changed

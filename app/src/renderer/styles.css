@@ -1037,6 +1037,12 @@ input.swatch-hex:focus { border-color: var(--accent); background: var(--panel); 
 .read-row.warn .read-mark { color: #ffca7a; }
 .read-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .read-sep { height: 1px; background: var(--border); margin: 2px 0; }
+/* What Morphly made of the table's shape, offered rather than applied. */
+.read-suggest {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  border: 1px solid var(--accent); border-radius: 8px; background: #223457; padding: 8px 10px; margin-top: 2px;
+}
+.read-suggest p { margin: 0; line-height: 1.4; }
 .kind-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .kind-card {
   display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px;

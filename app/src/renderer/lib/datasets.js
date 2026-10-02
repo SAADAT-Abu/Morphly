@@ -436,19 +436,33 @@ const DELIMITER_NAMES = { "\t": "tab", ";": "semicolon", ",": "comma" };
 export const delimiterName = (d) => DELIMITER_NAMES[d] ?? "comma";
 
 /**
- * Turn parsed rows into a dataset.
+ * A table split into its column names and its numbers.
  *
- * A first row with any text that is not a number is taken as column names.
+ * A first row with any text that is not a number is taken as column names. The
+ * rule lives here rather than in each caller so that the importer and the
+ * shape guess that precedes it can never disagree about where the data starts.
+ */
+export function splitHeader(rows) {
+  const clean = (rows ?? []).filter((r) => r.some((c) => c !== ""));
+  if (clean.length === 0) return null;
+  const hasHeader = clean[0].some((c) => c !== "" && !isNumeric(c));
+  return {
+    header: hasHeader ? clean[0] : null,
+    body: hasHeader ? clean.slice(1) : clean,
+    width: Math.max(...clean.map((r) => r.length)),
+  };
+}
+
+/**
+ * Turn parsed rows into a dataset of the given kind.
+ *
  * Two columns where one holds labels and the other numbers ("long" format, as
  * R and Python write it) are spread into one column per label.
  */
 export function datasetFromRows(rows, { kind = "groups", name = "Imported data" } = {}) {
-  const clean = rows.filter((r) => r.some((c) => c !== ""));
-  if (clean.length === 0) return null;
-  const hasHeader = clean[0].some((c) => c !== "" && !isNumeric(c));
-  const header = hasHeader ? clean[0] : null;
-  const body = hasHeader ? clean.slice(1) : clean;
-  const width = Math.max(...clean.map((r) => r.length));
+  const split = splitHeader(rows);
+  if (!split) return null;
+  const { header, body, width } = split;
 
   if (kind === "groups" && width === 2 && body.length > 0) {
     const firstIsLabels = body.every((r) => r[0] !== "" && !isNumeric(r[0]));

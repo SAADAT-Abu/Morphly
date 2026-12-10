@@ -181,13 +181,16 @@ export default function DataGrid({ dataset, onOp, colours = [], extended = false
           <tfoot>
             {[
               ["Mean", (s) => fmt(s?.mean)],
-              ["SD", (s) => fmt(s?.sd)],
+              ["SD", (s) => (s?.n === 1 ? "n/a" : fmt(s?.sd))],
               ["n", (s) => String(s?.n ?? 0)],
               ...(extended
                 ? [
                     ["Median", (s) => fmt(s?.median)],
-                    ["SEM", (s) => fmt(s?.sem)],
-                    ["95% CI", (s) => (s && s.n > 1 ? `± ${fmt(s.ci)}` : "")],
+                    ["SEM", (s) => (s?.n === 1 ? "n/a" : fmt(s?.sem))],
+                    ["95% CI", (s) => {
+                      if (s?.n === 1) return "n/a";
+                      return Number.isFinite(s?.ci) ? `± ${fmt(s.ci)}` : "";
+                    }],
                   ]
                 : []),
             ].map(([label, value]) => (

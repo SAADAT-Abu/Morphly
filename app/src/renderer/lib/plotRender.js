@@ -163,6 +163,12 @@ export function defaultPlot(kind = "bar", { fontSize = 28 } = {}) {
 // Groups: bar, dot plot, box and whiskers
 // ---------------------------------------------------------------------------
 
+// Missing uncertainty does not expand the axis or draw an error bar.
+function errorWidth(summary, error) {
+  const width = error === "sem" ? summary?.sem : error === "ci" ? summary?.ci : summary?.sd;
+  return Number.isFinite(width) ? width : 0;
+}
+
 function groupsSvg(element, dataset, brackets) {
   const plot = element.plot;
   const W = element.width;
@@ -173,7 +179,7 @@ function groupsSvg(element, dataset, brackets) {
   if (cols.length === 0) return message(W, H, "Add numbers to the data to draw this graph", f);
 
   const stats = cols.map((c) => describe(columnNumbers(dataset, c)));
-  const errOf = (s) => (plot.error === "sem" ? s.sem : plot.error === "ci" ? s.ci : s.sd);
+  const errOf = (s) => errorWidth(s, plot.error);
   let dataLo = Infinity;
   let dataHi = -Infinity;
   stats.forEach((s) => {
@@ -499,7 +505,7 @@ function superSvg(element, dataset, brackets) {
 
   const means = replicateMeans(dataset);
   const summary = conditions.map((_, col) => describe(columnNumbers(means, col)));
-  const errOf = (s) => (!s ? 0 : plot.error === "sem" ? s.sem : plot.error === "ci" ? s.ci : s.sd);
+  const errOf = (s) => errorWidth(s, plot.error);
 
   let dataHi = -Infinity;
   let dataLo = Infinity;
@@ -831,7 +837,7 @@ function groupedSvg(element, dataset, brackets) {
   const kind = GROUPED_KINDS.some(([id]) => id === plot.kind) ? plot.kind : "bar";
   const stacked = kind === "stacked" || kind === "stacked100";
   const stats = levels.map((level) => conditions.map((c) => describe(valuesAt(level, c.name))));
-  const errOf = (s) => (!s ? 0 : plot.error === "sem" ? s.sem : plot.error === "ci" ? s.ci : s.sd);
+  const errOf = (s) => errorWidth(s, plot.error);
 
   let dataHi = 0;
   let dataLo = 0;

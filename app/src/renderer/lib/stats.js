@@ -101,9 +101,9 @@ export function describe(values) {
   if (n === 0) return null;
   const sorted = [...xs].sort((a, b) => a - b);
   const m = mean(xs);
-  const sd = n > 1 ? Math.sqrt(variance(xs)) : 0;
-  const sem = n > 1 ? sd / Math.sqrt(n) : 0;
-  const ci = n > 1 ? tquantile(0.975, n - 1) * sem : 0;
+  const sd = n > 1 ? Math.sqrt(variance(xs)) : NaN;
+  const sem = sd / Math.sqrt(n);
+  const ci = n > 1 ? tquantile(0.975, n - 1) * sem : NaN;
   return {
     n,
     mean: m,

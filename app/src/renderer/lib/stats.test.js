@@ -88,6 +88,13 @@ group("basics", () => {
     expect(describe([])).toBeNull();
   });
 
+  it("distinguishes unestimable spread from a measured zero", () => {
+    const single = describe([10, NaN]);
+    expect(single).toMatchObject({ n: 1, mean: 10, median: 10, min: 10, max: 10 });
+    for (const key of ["sd", "sem", "ci"]) expect(single[key]).toBeNaN();
+    expect(describe([10, 10])).toMatchObject({ n: 2, sd: 0, sem: 0, ci: 0 });
+  });
+
   it("adjusts p-values as p.adjust()", () => {
     // p.adjust(c(0.01, 0.04, 0.03, 0.2), "holm")
     const holm = adjustHolm([0.01, 0.04, 0.03, 0.2]);

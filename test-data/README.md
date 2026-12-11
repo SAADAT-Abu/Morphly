@@ -1,9 +1,12 @@
 # Test data for Morphly graphs
 
-Thirteen small tables for trying the graph features. Each one exercises
+Twenty-eight small tables for trying the graph features. Each one exercises
 something different: a file format, a shape of data, or a statistical case.
 The expected result below is what Morphly works out from the file, so anything
-that differs is worth telling me about.
+that differs is worth telling me about. Files 01 to 13 are described in the
+table; files 14 to 28 (grouped, contingency, survival, tables, differential
+expression results, sets, XY and long format) do not have their expected
+results written down yet.
 
 Import a file with Insert, Graph, then "Import CSV", or open the Data tab in
 the left sidebar and use "Import CSV". The long format file is a TSV: pick it
@@ -35,5 +38,4 @@ Things worth checking on any of them:
 - Insert a panel layout first, select one panel, then insert the graph: it
   should fill that panel.
 
-These files are made up, not real measurements. They are not part of the
-repository and are not committed.
+These files are made up, not real measurements.

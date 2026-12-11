@@ -67,6 +67,17 @@ Planned work is described in the [roadmap](README.md#roadmap).
   turns these off too. Only builds from this version on can read them, so the
   first audience is people running 0.6, not the releases before it.
 
+### Fixed
+
+- **A group with a single observation no longer shows a standard deviation of
+  zero.** One value has no spread to measure, but Morphly printed 0 for SD and
+  SEM, which reads as a precise measurement. The data table now shows `n/a` for
+  SD, SEM and the 95% CI of a one-value group, and the plots draw the point and
+  its mean without an error bar. Replicates that really are identical still
+  show a measured zero, and an empty group stays blank. Axis limits ignore the
+  missing error, in bar, dot, grouped and SuperPlot graphs and in the SVG
+  export. Thanks to Lissandra Kruse for the fix.
+
 ## [0.5.2] - 2026-10-01
 
 ### Fixed

@@ -1,0 +1,17 @@
+genotype	condition	expression
+WT	vehicle	4.72
+WT	vehicle	5.25
+WT	vehicle	4.67
+WT	vehicle	5.14
+WT	LPS	7.23
+WT	LPS	7.37
+WT	LPS	6.85
+WT	LPS	7.61
+KO	vehicle	2.95
+KO	vehicle	2.83
+KO	vehicle	3.72
+KO	vehicle	3.31
+KO	LPS	6.55
+KO	LPS	5.62
+KO	LPS	5.40
+KO	LPS	5.53

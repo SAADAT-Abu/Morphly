@@ -1,0 +1,8 @@
+Up in cisplatin,Up in olaparib,Up in both
+TP53,MYC,EGFR
+MYC,EGFR,KRAS
+EGFR,CCND1,ERBB2
+PTEN,RB1,
+KRAS,TP53,
+BRCA1,,
+ATM,,

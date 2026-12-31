@@ -11,6 +11,8 @@ and version numbers follow [Semantic Versioning](https://semver.org/).
 
 Planned work is described in the [roadmap](README.md#roadmap).
 
+## [0.6.0] - 2026-12-31
+
 ### Added
 
 - **Values can be excluded.** Alt-click a value in the data table, or press

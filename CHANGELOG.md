@@ -77,6 +77,16 @@ Planned work is described in the [roadmap](README.md#roadmap).
   show a measured zero, and an empty group stays blank. Axis limits ignore the
   missing error, in bar, dot, grouped and SuperPlot graphs and in the SVG
   export. Thanks to Lissandra Kruse for the fix.
+- **Grubbs' outlier test now flags outliers it used to miss.** Its p-value was
+  computed from a critical value that left out a factor of n, so a clear
+  outlier in a group of ten could report p = 1 and go unflagged. It now agrees
+  with the published critical values.
+- **Tests on groups with no spread at all report "n/a" instead of p = 0.** Two
+  groups of identical values (or identical paired differences) have nothing to
+  measure a difference against, and R refuses them too. The effect size line is
+  left out in that case, and D'Agostino-Pearson skips constant data like the
+  other normality tests. Dunn's p-values no longer round to zero for very large
+  rank differences.
 
 ## [0.5.2] - 2026-10-01
 

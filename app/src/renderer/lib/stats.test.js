@@ -538,6 +538,33 @@ group("describing a distribution", () => {
     // Nothing unusual: no outlier.
     expect(grubbsTest([5.1, 4.9, 5.0, 5.2, 4.8, 5.05]).p).toBeGreaterThan(0.05);
   });
+
+  it("Grubbs p-value for a moderate outlier (R: n * 2 * pt(-t, n - 2), t from G)", () => {
+    // G = 2.4797 at n = 10, past the 2.290 critical value: p = 0.010249.
+    const r = grubbsTest([10, 11, 12, 10.5, 11.5, 11, 10.8, 11.2, 10.9, 14]);
+    expect(r.G).toBeCloseTo(2.479742, 5);
+    expect(r.p).toBeCloseTo(0.01024917, 6);
+  });
+
+  it("t tests refuse groups with no spread at all, as R does", () => {
+    expect(tTest([1, 1, 1], [2, 2, 2]).p).toBeNaN();
+    expect(tTest([1, 1, 1], [2, 2, 2], { equalVariance: true }).p).toBeNaN();
+    expect(pairedTTest([1, 2, 3], [2, 3, 4]).p).toBeNaN();
+  });
+
+  it("an effect size from single values has no magnitude", () => {
+    expect(effectSizeD([1], [2]).magnitude).toBe("n/a");
+  });
+
+  it("D'Agostino-Pearson needs some spread", () => {
+    expect(dAgostinoPearson([3, 3, 3, 3, 3, 3, 3, 3])).toBeNull();
+  });
+
+  it("Dunn's p stays positive for a huge rank difference", () => {
+    const lo = Array.from({ length: 60 }, (_, i) => i + 1);
+    const hi = Array.from({ length: 60 }, (_, i) => i + 1001);
+    expect(dunnTest([lo, hi])[0].p).toBeGreaterThan(0);
+  });
 });
 
 group("effect sizes and corrections", () => {

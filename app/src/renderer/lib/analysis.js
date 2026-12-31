@@ -288,7 +288,7 @@ export function analyseGroups(
     pairs = [{ i: 0, j: 1, p: res.p }];
     if (chosen === "student" || chosen === "welch" || chosen === "pairedt") {
       const size = effectSizeD(x, y);
-      effect = `Cohen's d = ${formatStat(size.d)} (${size.magnitude}); Hedges' g ${formatStat(size.g)}, 95% CI ${formatStat(size.low)} to ${formatStat(size.high)}`;
+      if (Number.isFinite(size.d)) effect = `Cohen's d = ${formatStat(size.d)} (${size.magnitude}); Hedges' g ${formatStat(size.g)}, 95% CI ${formatStat(size.low)} to ${formatStat(size.high)}`;
     }
   } else if (chosen === "anova") {
     const res = oneWayAnova(groups);

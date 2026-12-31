@@ -99,6 +99,11 @@ Planned work is described in the [roadmap](README.md#roadmap).
   correction and off the plot.
 - **A heatmap of a very large table no longer fails.** Finding the colour range
   of a few hundred thousand cells ran out of stack.
+- **Clustering the rows of a heatmap is now fast.** It took about 47 seconds
+  for 800 rows and minutes beyond that, freezing the window. It now takes under
+  a tenth of a second for 800 rows and about a second and a half for 4000, and
+  draws the same order as before. Past 4000 rows the rows are drawn in table
+  order, with a note saying why.
 
 ## [0.5.2] - 2026-10-01
 

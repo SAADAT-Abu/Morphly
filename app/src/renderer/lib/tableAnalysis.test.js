@@ -47,3 +47,17 @@ describe("a large heatmap", () => {
     expect(result.range).toEqual([-6, 6]);
   });
 });
+
+describe("clustering a very large heatmap", () => {
+  it("draws in table order with a warning instead of building a huge matrix", () => {
+    const rows = 4500;
+    const dataset = table([
+      { name: "gene", values: Array.from({ length: rows }, (_, i) => `g${i}`) },
+      { name: "s1", values: Array.from({ length: rows }, (_, i) => String(i % 17)) },
+      { name: "s2", values: Array.from({ length: rows }, (_, i) => String((i * 3) % 11)) },
+    ]);
+    const result = analyseTable(dataset, { kind: "heatmap", clusterColumns: false });
+    expect(result.rowOrder.slice(0, 5)).toEqual([0, 1, 2, 3, 4]);
+    expect(result.warnings.join(" ")).toMatch(/too much/);
+  });
+});

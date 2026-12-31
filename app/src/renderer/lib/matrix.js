@@ -276,54 +276,108 @@ export function clusterRows(rows, { metric = "euclidean" } = {}) {
   if (n < 2) return { order: rows.map((_, i) => i), merges: [], heights: [] };
   const distance = metric === "correlation" ? correlationDistance : euclidean;
 
-  const clusters = rows.map((_, i) => ({ members: [i], leaves: [i], height: 0 }));
-  const between = new Map();
-  const key = (a, b) => `${a}|${b}`;
+  // Every pairwise distance, once, in a flat array; merging two clusters
+  // rewrites the row of one of them (Lance-Williams: for average linkage the
+  // new distance to k is the size-weighted mean of the two old ones), so no
+  // distance is ever recomputed from the data.
+  const dist = new Float64Array(n * n);
   for (let a = 0; a < n; a += 1) {
-    for (let b = a + 1; b < n; b += 1) between.set(key(a, b), distance(rows[a], rows[b]));
+    for (let b = a + 1; b < n; b += 1) {
+      const d = distance(rows[a], rows[b]);
+      dist[a * n + b] = d;
+      dist[b * n + a] = d;
+    }
   }
 
-  const live = clusters.map((_, i) => i);
-  const merges = [];
-  const heights = [];
-  const pairDistance = (a, b) => {
-    let sum = 0;
-    for (const i of clusters[a].members) for (const j of clusters[b].members) sum += between.get(i < j ? key(i, j) : key(j, i));
-    return sum / (clusters[a].members.length * clusters[b].members.length);
-  };
+  // A cluster lives in a slot of the matrix. Its id (its place in `clusters`)
+  // only ever grows, so "the pair found first" in id order is well defined and
+  // the drawn order does not change when the same data is typed again.
+  const clusters = rows.map((_, i) => ({ leaves: [i], height: 0, size: 1 }));
+  const slotOf = clusters.map((_, i) => i);
+  const idAt = clusters.map((_, i) => i);
+  const active = new Uint8Array(n).fill(1);
 
-  while (live.length > 1) {
+  // For each live cluster, its nearest neighbour among those with a larger id.
+  const nearest = new Int32Array(n).fill(-1);
+  const nearestDist = new Float64Array(n).fill(Infinity);
+  const rescan = (i) => {
     let best = Infinity;
-    let pick = [0, 1];
-    for (let x = 0; x < live.length; x += 1) {
-      for (let y = x + 1; y < live.length; y += 1) {
-        const d = pairDistance(live[x], live[y]);
-        if (d < best) {
-          best = d;
-          pick = [x, y];
-        }
+    let pick = -1;
+    for (let k = 0; k < n; k += 1) {
+      if (!active[k] || idAt[k] <= idAt[i]) continue;
+      const d = dist[i * n + k];
+      if (d < best || (d === best && pick >= 0 && idAt[k] < idAt[pick])) {
+        best = d;
+        pick = k;
       }
     }
-    const [x, y] = pick;
-    const a = live[x];
-    const b = live[y];
+    nearest[i] = pick;
+    nearestDist[i] = best;
+  };
+  for (let i = 0; i < n; i += 1) rescan(i);
+
+  const merges = [];
+  const heights = [];
+  for (let step = 0; step < n - 1; step += 1) {
+    // The closest pair: smallest distance, lowest id on a tie.
+    let x = -1;
+    for (let i = 0; i < n; i += 1) {
+      if (!active[i] || nearest[i] < 0) continue;
+      if (x < 0 || nearestDist[i] < nearestDist[x] || (nearestDist[i] === nearestDist[x] && idAt[i] < idAt[x])) x = i;
+    }
+    const y = nearest[x];
+    const best = nearestDist[x];
+    const idA = idAt[x];
+    const idB = idAt[y];
+    const [lowId, highId, lowSlot, highSlot] = idA < idB ? [idA, idB, x, y] : [idB, idA, y, x];
+
     // The tighter cluster goes first, so the drawn order is repeatable.
-    const first = clusters[a].height <= clusters[b].height ? a : b;
-    const second = first === a ? b : a;
+    const first = clusters[lowId].height <= clusters[highId].height ? lowId : highId;
+    const second = first === lowId ? highId : lowId;
+    const sizeA = clusters[lowId].size;
+    const sizeB = clusters[highId].size;
     clusters.push({
-      members: [...clusters[a].members, ...clusters[b].members],
       leaves: [...clusters[first].leaves, ...clusters[second].leaves],
       height: best,
+      size: sizeA + sizeB,
     });
-    merges.push([a, b]);
+    merges.push([lowId, highId]);
     heights.push(best);
-    live.splice(y, 1);
-    live.splice(x, 1);
-    live.push(clusters.length - 1);
+
+    // The merged cluster takes the lower slot and the newest id.
+    const newId = clusters.length - 1;
+    const slot = lowSlot;
+    active[highSlot] = 0;
+    idAt[slot] = newId;
+    slotOf[newId] = slot;
+    for (let k = 0; k < n; k += 1) {
+      if (!active[k] || k === slot) continue;
+      const d = (sizeA * dist[lowSlot * n + k] + sizeB * dist[highSlot * n + k]) / (sizeA + sizeB);
+      dist[slot * n + k] = d;
+      dist[k * n + slot] = d;
+    }
+    nearest[slot] = -1;
+    nearestDist[slot] = Infinity;
+    for (let i = 0; i < n; i += 1) {
+      if (!active[i] || i === slot) continue;
+      if (nearest[i] === lowSlot || nearest[i] === highSlot) rescan(i);
+      else if (dist[i * n + slot] < nearestDist[i]) {
+        // The new cluster has the largest id, so it only wins on a strictly
+        // smaller distance.
+        nearest[i] = slot;
+        nearestDist[i] = dist[i * n + slot];
+      }
+    }
   }
 
   return { order: clusters[clusters.length - 1].leaves, merges, heights };
 }
+
+/**
+ * Clustering needs a matrix of every pairwise distance, which is 8 bytes per
+ * pair. Past this many rows that is too much memory to hold for a redraw.
+ */
+export const CLUSTER_MAX_ROWS = 4000;
 
 // ---------------------------------------------------------------------------
 // ROC curves

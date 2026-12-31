@@ -22,6 +22,7 @@ import {
   pca,
   correlationMatrix,
   clusterRows,
+  CLUSTER_MAX_ROWS,
   rocCurve,
   classLabels,
   blandAltman,
@@ -350,7 +351,15 @@ export function analyseTable(dataset, plot = {}) {
   // Heatmap.
   const scaling = plot.scaleRows ?? "row";
   const values = scaling === "row" ? zScoreRows(matrix.rows) : matrix.rows;
-  const rowOrder = plot.clusterRows === false ? values.map((_, i) => i) : clusterRows(values).order;
+  const warnings = [];
+  let rowOrder;
+  if (plot.clusterRows === false) rowOrder = values.map((_, i) => i);
+  else if (values.length > CLUSTER_MAX_ROWS) {
+    rowOrder = values.map((_, i) => i);
+    warnings.push(
+      `Clustering needs every pairwise distance, which is too much for ${values.length} rows (the limit is ${CLUSTER_MAX_ROWS}). The rows are drawn in table order; filter to the most variable rows to cluster them.`
+    );
+  } else rowOrder = clusterRows(values).order;
   const columnOrder =
     plot.clusterColumns === false || matrix.colNames.length < 2
       ? matrix.colNames.map((_, i) => i)
@@ -382,7 +391,7 @@ export function analyseTable(dataset, plot = {}) {
       scaling === "row"
         ? "Each row is shown as a z score, so rows with different overall levels can share one colour scale."
         : "The numbers are drawn as they are, so a loud row dominates the colour scale.",
-    warnings: [],
+    warnings,
   };
 }
 

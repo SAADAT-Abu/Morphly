@@ -76,6 +76,46 @@ describe("renderPlotSvg: groups", () => {
   });
 });
 
+describe("plots with a single observation or replicate", () => {
+  const samples = createDataset({
+    columns: [
+      { name: "Single", values: ["10", "", ""] },
+      { name: "Repeated", values: ["8", "10", "12"] },
+    ],
+  });
+  const grouped = createDataset({
+    kind: "grouped",
+    columns: [
+      { name: "Replicate", values: ["R1", "R2", "R3"] },
+      { name: "Single", values: ["10", "", ""] },
+      { name: "Repeated", values: ["8", "10", "12"] },
+    ],
+  });
+  const groupedBars = createDataset({
+    kind: "grouped",
+    columns: [
+      { name: "Group", values: ["G1", "G1", "G1"] },
+      { name: "Single", values: ["10", "", ""] },
+      { name: "Repeated", values: ["8", "10", "12"] },
+    ],
+  });
+  const verticalWhiskers = (svg) =>
+    [...part(svg, "errors").matchAll(/<line x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"/g)]
+      .filter(([, x1, y1, x2, y2]) => x1 === x2 && y1 !== y2).length;
+
+  for (const error of ["sd", "sem", "ci"]) {
+    it(`keeps points and draws only estimable ${error.toUpperCase()} bars`, () => {
+      for (const [kind, data] of [["bar", samples], ["dots", samples], ["bar", groupedBars], ["super", grouped]]) {
+        const svg = renderPlotSvg(element(kind, { error }), data);
+        expect(svg).not.toMatch(/NaN|Infinity/);
+        expect(svg).toContain('data-part="y-axis"');
+        expect(count(part(svg, "points"), /<circle /g)).toBe(4);
+        expect(verticalWhiskers(svg)).toBe(1);
+      }
+    });
+  }
+});
+
 describe("renderPlotSvg: X and Y", () => {
   it("draws every point, a legend for two series, and the X column as the axis title", () => {
     const svg = renderPlotSvg(element("scatter"), sampleDataset("xy"));

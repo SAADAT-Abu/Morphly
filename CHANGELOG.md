@@ -11,6 +11,102 @@ and version numbers follow [Semantic Versioning](https://semver.org/).
 
 Planned work is described in the [roadmap](README.md#roadmap).
 
+## [0.6.0] - 2026-12-31
+
+### Added
+
+- **Values can be excluded.** Alt-click a value in the data table, or press
+  Ctrl+E in it, and it stays in the table, struck through, while every graph and
+  every test behaves as though the cell were empty. Keeping the number visible
+  is the point: a figure should carry a record of what was left out rather than
+  relying on somebody remembering. The count of excluded values is shown above
+  the table so they cannot be forgotten when scrolled out of sight.
+
+- **A graph can draw some of the groups rather than all of them.** The graph
+  panel lists the groups with a checkbox each. Leaving one out changes that
+  graph only, not the data and not any other graph drawn from the same table,
+  and the statistics are run on exactly what is drawn. Brackets already chosen
+  stay where they were.
+
+- **A table can be rearranged into the shape a graph needs.** Tables arrive one
+  row per measurement, which is how R, pandas and most instruments write them,
+  and Morphly's graphs want one column per group. Rearrange takes the columns
+  you have and asks what they mean: which holds the values, which names the
+  group, which names the condition or the series. Rows can be narrowed by rule,
+  either a range of row numbers, a column compared with a value, or one column
+  compared with another, and rules combine so each one narrows further. A
+  preview of the table that would be made is shown as the choices are set, and
+  the original table is left alone. The table it makes is made once rather than
+  kept tied to its source, so editing the original means making it again.
+
+- **Morphly reads the shape of an imported table.** Until now you had to say
+  which of the eight shapes you had before Morphly had looked at the file, and
+  the Data tab offered only two of them, so a grouped design or a survival
+  table imported there was read as groups and quietly misread. The columns
+  already say what they are: whether they hold numbers, whether their values
+  repeat, whether the first one rises in equal steps like an axis. Morphly now
+  works that out and says which shape it thinks it is and why, in the Insert
+  Graph dialog beside the separator and decimal mark it already reports, and in
+  the Data tab, which reads from the file by default. It is a suggestion and
+  the shape picker still decides. A long table, the kind R and pandas write
+  with one column of values labelled by two others, is recognised and named as
+  such rather than guessed at, because Morphly wants one column per condition
+  and reading it any other way would put condition names in a data column.
+
+- **The Linux build can update itself in place.** The AppImage now carries
+  update information and ships a `.zsync` file beside it, so AppImageUpdate,
+  `appimageupdatetool` or Gear Lever can fetch only the parts that changed
+  instead of another 280 MB. electron-builder builds its AppImages without
+  either, so Morphly writes the update information into the file and makes the
+  zsync itself, in the release workflow.
+- **Notices.** Morphly can now be told something other than "a newer version
+  exists": that a release has a fault worth updating for, that an Art Pack has
+  appeared, that a library changed its licence. Notices are read from a small
+  file in the repository, so one reaches versions that are already installed,
+  and which ones apply is decided on your own machine, so nothing is sent: no
+  identifier, no usage data, not even which version you are running. They are
+  dismissed for good once read, and the switch that turns off update checks
+  turns these off too. Only builds from this version on can read them, so the
+  first audience is people running 0.6, not the releases before it.
+
+### Fixed
+
+- **A group with a single observation no longer shows a standard deviation of
+  zero.** One value has no spread to measure, but Morphly printed 0 for SD and
+  SEM, which reads as a precise measurement. The data table now shows `n/a` for
+  SD, SEM and the 95% CI of a one-value group, and the plots draw the point and
+  its mean without an error bar. Replicates that really are identical still
+  show a measured zero, and an empty group stays blank. Axis limits ignore the
+  missing error, in bar, dot, grouped and SuperPlot graphs and in the SVG
+  export. Thanks to Lissandra Kruse for the fix.
+- **Grubbs' outlier test now flags outliers it used to miss.** Its p-value was
+  computed from a critical value that left out a factor of n, so a clear
+  outlier in a group of ten could report p = 1 and go unflagged. It now agrees
+  with the published critical values.
+- **Tests on groups with no spread at all report "n/a" instead of p = 0.** Two
+  groups of identical values (or identical paired differences) have nothing to
+  measure a difference against, and R refuses them too. The effect size line is
+  left out in that case, and D'Agostino-Pearson skips constant data like the
+  other normality tests. Dunn's p-values no longer round to zero for very large
+  rank differences.
+- **Survival comparisons with three or more groups now match R.** The log-rank
+  test used a rough sum of observed against expected counts instead of the full
+  covariance that `survdiff` uses (a three group example gave 4.76 where R gives
+  5.36), and the Gehan-Breslow-Wilcoxon test only ever looked at the first
+  group. The median survival is now halfway to the next event when the curve
+  sits exactly on a half, as R reports it.
+- **Rows without a p value no longer count as tests in a volcano plot.** They
+  were treated as p = 1 and counted when correcting for multiple testing, which
+  made every other gene look less significant. They are now left out of the
+  correction and off the plot.
+- **A heatmap of a very large table no longer fails.** Finding the colour range
+  of a few hundred thousand cells ran out of stack.
+- **Clustering the rows of a heatmap is now fast.** It took about 47 seconds
+  for 800 rows and minutes beyond that, freezing the window. It now takes under
+  a tenth of a second for 800 rows and about a second and a half for 4000, and
+  draws the same order as before. Past 4000 rows the rows are drawn in table
+  order, with a note saying why.
+
 ## [0.5.2] - 2026-10-01
 
 ### Fixed

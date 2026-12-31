@@ -31,6 +31,7 @@ import {
   XY_KINDS,
 } from "../lib/plotRender";
 import { TABLE_KINDS, RESULT_KINDS, SET_KINDS } from "../lib/plotRenderBio";
+import { guessShape, defaultKindFor } from "../lib/shapeGuess";
 import { graphSvg } from "../lib/graphs";
 import { toDataUrl } from "../lib/svgPalette";
 
@@ -141,20 +142,21 @@ export default function GraphDialog({ datasets = [], panelLabel = null, onClose,
   const sources = SOURCES.filter(([id]) => id !== "existing" || sameShape.length > 0);
 
   // What the chosen source gives, worked out afresh as it changes.
-  const { dataset, reading } = useMemo(() => {
-    if (source === "sample") return { dataset: sampleDataset(shape), reading: null };
-    if (source === "blank") return { dataset: blankDataset(shape), reading: null };
+  const { dataset, reading, suggestion } = useMemo(() => {
+    const nothing = { dataset: null, reading: null, suggestion: null };
+    if (source === "sample") return { ...nothing, dataset: sampleDataset(shape) };
+    if (source === "blank") return { ...nothing, dataset: blankDataset(shape) };
     if (source === "existing") {
-      return { dataset: sameShape.find((d) => d.id === existingId) ?? sameShape[0] ?? null, reading: null };
+      return { ...nothing, dataset: sameShape.find((d) => d.id === existingId) ?? sameShape[0] ?? null };
     }
     const text = source === "paste" ? pasted : imported?.text ?? "";
-    if (!text.trim()) return { dataset: null, reading: null };
+    if (!text.trim()) return nothing;
     const table = parseTable(text);
     const ds = datasetFromRows(table.rows, {
       kind: shape,
       name: source === "csv" ? imported?.name ?? "Imported data" : "Pasted data",
     });
-    return { dataset: ds, reading: table };
+    return { dataset: ds, reading: table, suggestion: guessShape(table.rows) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, shape, pasted, imported, existingId, datasets]);
 
@@ -178,9 +180,7 @@ export default function GraphDialog({ datasets = [], panelLabel = null, onClose,
 
   const chooseShape = (id) => {
     setShape(id);
-    setKind(
-      { xy: "scatter", table: "heatmap", results: "volcano", sets: "venn" }[id] ?? "bar"
-    );
+    setKind(defaultKindFor(id));
     // Keep the source sensible for the new shape.
     const fits = initialSource(datasets, id);
     if (source === "existing" || source === "sample") setSource(fits);
@@ -356,6 +356,20 @@ export default function GraphDialog({ datasets = [], panelLabel = null, onClose,
                       <span>{reading.decimal === "," ? "comma" : "point"}</span>
                     </div>
                   </>
+                )}
+                {suggestion && suggestion.shape && suggestion.shape !== shape && (
+                  <div className="read-suggest">
+                    <p>
+                      This looks like <strong>{SHAPES.find((sh) => sh.id === suggestion.shape)?.title}</strong>:{" "}
+                      {suggestion.reason}.
+                    </p>
+                    <button className="ghost small" onClick={() => chooseShape(suggestion.shape)}>
+                      Read it that way
+                    </button>
+                  </div>
+                )}
+                {suggestion && !suggestion.shape && (
+                  <p className="hint">Morphly is not sure of this one: {suggestion.reason}.</p>
                 )}
                 {shape === "xy" && <p className="hint">The first column is X; every other column is a Y series.</p>}
                 {shape === "grouped" && (

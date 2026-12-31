@@ -190,13 +190,19 @@ export default function GraphPanel({ element }) {
   const sameKind = datasets.filter((d) => d.kind === dataset.kind);
   // Survival draws one curve per group in the data, not one per column, so its
   // swatches are named after the groups the analysis found.
+  // Shapes where one column is one group, and so where a graph can be told to
+  // leave a column out. For X and Y, grouped and counts a column is a series or
+  // a condition, which is a different choice and not this one.
+  const groupsFamily = !survival && !bio && !xy && !grouped && !counts;
+  const everyGroup = groupsFamily ? plottedGroups(dataset) : [];
+  const drawnGroups = groupsFamily ? plottedGroups(dataset, plot) : [];
   const colourCols = survival
     ? (analysis?.groups ?? []).map((_, i) => i)
     : bio
     ? bioColourCols(kind, analysis)
     : xy || grouped || counts
     ? dataset.columns.map((_, i) => i).slice(1)
-    : plottedGroups(dataset);
+    : drawnGroups;
   const colourName = (col) =>
     (survival
       ? analysis?.groups?.[col]?.name
@@ -205,6 +211,13 @@ export default function GraphPanel({ element }) {
       : dataset.columns[col]?.name) || `Column ${col + 1}`;
   const palette = kind === "venn" ? GROUP_COLOURS : xy || survival || bio ? SERIES_COLOURS : GROUP_COLOURS;
   const colourOf = (col) => plot.colors?.[col] || palette[col % palette.length];
+
+  const toggleGroup = (col) => {
+    const hidden = new Set(plot.hiddenColumns ?? []);
+    if (hidden.has(col)) hidden.delete(col);
+    else hidden.add(col);
+    set({ hiddenColumns: [...hidden].sort((a, b) => a - b) });
+  };
 
   const setColour = (col, value) => {
     const colors = [...(plot.colors ?? [])];
@@ -365,6 +378,36 @@ export default function GraphPanel({ element }) {
           />
         </label>
       </Section>
+
+      {groupsFamily && everyGroup.length > 1 && (
+        <Section title="Groups">
+          <p className="hint">
+            Which groups this graph draws. Leaving one out changes this graph only, not the data and not any other graph
+            drawn from it, and the statistics are run on what is drawn.
+          </p>
+          <div className="group-picks">
+            {everyGroup.map((col) => {
+              const on = !(plot.hiddenColumns ?? []).includes(col);
+              return (
+                <label key={col} className="check">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={on && drawnGroups.length <= 1}
+                    onChange={() => toggleGroup(col)}
+                  />
+                  <span>{dataset.columns[col]?.name || `Column ${col + 1}`}</span>
+                </label>
+              );
+            })}
+          </div>
+          {(plot.hiddenColumns ?? []).length > 0 && (
+            <button className="link" onClick={() => set({ hiddenColumns: [] })}>
+              Draw every group again
+            </button>
+          )}
+        </Section>
+      )}
 
       <Section title="Colours">
         <div className="swatch-list">

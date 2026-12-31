@@ -773,11 +773,20 @@ table.credits-table td:last-child {
 .page-add:hover { color: var(--text); border-color: var(--accent); background: var(--panel-2); }
 
 /* Update banner ------------------------------------------------------------ */
-.update-banner {
+/* One update banner used to be the only thing down here, so it placed itself.
+   Several notices can stack beside it now, so the stack does the placing. */
+.banner-stack {
   position: fixed;
   right: 16px;
   bottom: 16px;
   z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.update-banner {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -790,6 +799,8 @@ table.credits-table td:last-child {
   font-size: 12px;
 }
 .update-banner button { flex: 0 0 auto; }
+/* A faulty release is worth a warmer colour than a new Art Pack. */
+.update-banner.notice-important { border-color: #e0a33c; }
 
 /* Page colour control in the toolbar ---------------------------------------- */
 /* The native colour input is the click target, but it is invisible: a swatch
@@ -1026,6 +1037,37 @@ input.swatch-hex:focus { border-color: var(--accent); background: var(--panel); 
 .read-row.warn .read-mark { color: #ffca7a; }
 .read-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .read-sep { height: 1px; background: var(--border); margin: 2px 0; }
+/* Make a table from another table. */
+.derive-modal { width: min(880px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+.derive-body { display: flex; gap: 18px; }
+.derive-column { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.derive-rules-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; }
+.derive-rule { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.derive-rule select, .derive-rule input { min-width: 0; flex: 1 1 90px; }
+.derive-rule input[type="number"] { flex: 0 0 68px; }
+.derive-preview {
+  border-top: 1px solid var(--border); padding-top: 10px; max-height: 220px; overflow: auto;
+}
+.hint.warn { color: #ffca7a; }
+/* Which groups a graph draws. */
+.group-picks { display: flex; flex-direction: column; gap: 4px; }
+.group-picks .check { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+/* An excluded value: still readable, clearly not in play. */
+.data-grid td.excluded input { text-decoration: line-through; color: var(--muted); font-style: italic; }
+.grid-note { margin: 0 0 8px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+/* A long table typed by hand, with the spread that would make it graphable. */
+.grid-suggest {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  border: 1px solid var(--accent); border-radius: 8px; background: #223457;
+  padding: 8px 12px; margin: 0 0 8px; font-size: 12px;
+}
+.grid-suggest p { margin: 0; flex: 1; min-width: 220px; line-height: 1.4; }
+/* What Morphly made of the table's shape, offered rather than applied. */
+.read-suggest {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  border: 1px solid var(--accent); border-radius: 8px; background: #223457; padding: 8px 10px; margin-top: 2px;
+}
+.read-suggest p { margin: 0; line-height: 1.4; }
 .kind-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .kind-card {
   display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px;

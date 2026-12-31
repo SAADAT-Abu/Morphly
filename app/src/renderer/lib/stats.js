@@ -101,9 +101,9 @@ export function describe(values) {
   if (n === 0) return null;
   const sorted = [...xs].sort((a, b) => a - b);
   const m = mean(xs);
-  const sd = n > 1 ? Math.sqrt(variance(xs)) : 0;
-  const sem = n > 1 ? sd / Math.sqrt(n) : 0;
-  const ci = n > 1 ? tquantile(0.975, n - 1) * sem : 0;
+  const sd = n > 1 ? Math.sqrt(variance(xs)) : NaN;
+  const sem = sd / Math.sqrt(n);
+  const ci = n > 1 ? tquantile(0.975, n - 1) * sem : NaN;
   return {
     n,
     mean: m,
@@ -156,6 +156,9 @@ export function tTest(x, y, { equalVariance = false } = {}) {
     se = Math.sqrt(a + b);
     df = (a + b) ** 2 / (a ** 2 / (n1 - 1) + b ** 2 / (n2 - 1));
   }
+  // Two groups with no spread at all leave nothing to measure the difference
+  // against. R refuses ("data are essentially constant"); say so with NaN.
+  if (!(se > 0)) return { t: NaN, df, p: NaN, diff };
   const t = diff / se;
   return { t, df, p: tTwoSided(t, df), diff };
 }
@@ -165,6 +168,7 @@ export function pairedTTest(x, y) {
   const d = x.map((v, i) => v - y[i]);
   const n = d.length;
   const se = Math.sqrt(variance(d) / n);
+  if (!(se > 0)) return { t: NaN, df: n - 1, p: NaN, diff: mean(d) };
   const t = mean(d) / se;
   return { t, df: n - 1, p: tTwoSided(t, n - 1), diff: mean(d) };
 }
@@ -225,7 +229,7 @@ function tails(counts, q) {
 
 /** Two-sided p from a normal approximation with a continuity correction. */
 function normalTwoSided(z) {
-  return Math.min(1, 2 * Math.min(pnorm(z), 1 - pnorm(z)));
+  return Math.min(1, 2 * pnorm(-Math.abs(z)));
 }
 
 /**
@@ -377,7 +381,7 @@ export function dunnTest(groups) {
   const base = (N * (N + 1)) / 12 - sum(ties.map((t) => t ** 3 - t)) / (12 * (N - 1));
   const raw = pairsOf(groups.length).map(([i, j]) => {
     const z = (meanRanks[j] - meanRanks[i]) / Math.sqrt(base * (1 / groups[i].length + 1 / groups[j].length));
-    return { i, j, z, p: 2 * (1 - pnorm(Math.abs(z))) };
+    return { i, j, z, p: 2 * pnorm(-Math.abs(z)) };
   });
   const adjusted = adjustHolm(raw.map((c) => c.p));
   return raw.map((c, idx) => ({ ...c, pUnadjusted: c.p, p: adjusted[idx] }));
@@ -1074,6 +1078,7 @@ export function dAgostinoPearson(values) {
   const m2 = xs.reduce((sum, v) => sum + (v - m) ** 2, 0) / n;
   const m3 = xs.reduce((sum, v) => sum + (v - m) ** 3, 0) / n;
   const m4 = xs.reduce((sum, v) => sum + (v - m) ** 4, 0) / n;
+  if (!(m2 > 0)) return null;
   const b1 = m3 / m2 ** 1.5;
   const b2 = m4 / (m2 * m2);
 
@@ -1151,7 +1156,7 @@ export function grubbsTest(values) {
     }
   }
   // The critical value inverted: turn G back into a t and read its tail.
-  const t2 = (g * g * (n - 2)) / ((n - 1) * (n - 1) - n * g * g);
+  const t2 = (g * g * n * (n - 2)) / ((n - 1) * (n - 1) - n * g * g);
   const t = Math.sqrt(Math.max(0, t2));
   const p = Math.min(1, n * tTwoSided(t, n - 2));
   return { G: g, value: worst, n, p };
@@ -1176,7 +1181,7 @@ export function effectSizeD(x, y) {
   const g = d * j;
   const se = Math.sqrt((n1 + n2) / (n1 * n2) + (g * g) / (2 * (n1 + n2)));
   const t = tquantile(0.975, df);
-  return { d, g, se, low: g - t * se, high: g + t * se, magnitude: magnitudeOf(Math.abs(d)) };
+  return { d, g, se, low: g - t * se, high: g + t * se, magnitude: Number.isFinite(d) ? magnitudeOf(Math.abs(d)) : "n/a" };
 }
 
 const magnitudeOf = (d) => (d < 0.2 ? "negligible" : d < 0.5 ? "small" : d < 0.8 ? "medium" : "large");

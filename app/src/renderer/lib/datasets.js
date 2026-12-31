@@ -72,9 +72,53 @@ export const isNumeric = (text) => Number.isFinite(parseNumber(text));
 export const rowCount = (dataset) =>
   dataset.columns.reduce((max, c) => Math.max(max, c.values.length), 0);
 
-/** The numbers in one column, empty and unreadable cells left out. */
+/**
+ * The columns a graph draws: those holding numbers, less any the graph has been
+ * told to leave out.
+ *
+ * `hiddenColumns` lives on the graph rather than on the data, so two graphs can
+ * draw different groups from one table without one changing the other, and it
+ * lists columns to leave out rather than columns to keep, so a column added to
+ * the table later appears instead of silently staying hidden.
+ */
+export function plottedGroups(dataset, plot) {
+  const hidden = new Set(plot?.hiddenColumns ?? []);
+  return (dataset?.columns ?? [])
+    .map((_, i) => i)
+    .filter((i) => !hidden.has(i) && columnNumbers(dataset, i).length > 0);
+}
+
+/**
+ * Excluding a value.
+ *
+ * A value can be marked excluded, which leaves it in the table, visible and
+ * struck through, while every graph and every test behaves as though the cell
+ * were empty. Prism works this way and the reason is worth keeping: a figure
+ * should carry a record of what was left out, so "we dropped that well" is
+ * written down rather than remembered.
+ *
+ * `excluded` is an optional array of flags beside a column's values. Absent
+ * means nothing in that column is excluded, and an index past its end is not
+ * excluded either, so adding rows or typing in cells needs no bookkeeping. Only
+ * removing a row and spreading a long table have to carry the flags along.
+ *
+ * Exclusion applies to numbers. A column of names is read for its labels
+ * whatever its flags say, because hiding a row's name would leave the row
+ * without one rather than leaving it out.
+ */
+export const isExcluded = (dataset, col, row) => Boolean(dataset?.columns?.[col]?.excluded?.[row]);
+
+/** One cell as a number, or NaN when it is empty, unreadable or excluded. */
+export const cellNumber = (dataset, col, row) =>
+  isExcluded(dataset, col, row) ? NaN : parseNumber(dataset?.columns?.[col]?.values?.[row]);
+
+/** How many values are excluded, for telling the user there are some. */
+export const excludedCount = (dataset) =>
+  (dataset?.columns ?? []).reduce((n, c) => n + (c.excluded ?? []).filter(Boolean).length, 0);
+
+/** The numbers in one column, empty, unreadable and excluded cells left out. */
 export const columnNumbers = (dataset, col) =>
-  (dataset.columns[col]?.values ?? []).map(parseNumber).filter(Number.isFinite);
+  (dataset.columns[col]?.values ?? []).map((_, row) => cellNumber(dataset, col, row)).filter(Number.isFinite);
 
 /**
  * Rows in which every one of `cols` holds a number, as arrays of numbers. For
@@ -83,7 +127,7 @@ export const columnNumbers = (dataset, col) =>
 export function completeRows(dataset, cols) {
   const rows = [];
   for (let r = 0; r < rowCount(dataset); r += 1) {
-    const row = cols.map((c) => parseNumber(dataset.columns[c]?.values[r]));
+    const row = cols.map((c) => cellNumber(dataset, c, r));
     if (row.every(Number.isFinite)) rows.push(row);
   }
   return rows;
@@ -96,10 +140,17 @@ export function createDataset({ name = "Data", kind = "groups", columns = [], id
     id,
     name,
     kind: DATASET_KINDS[kind] ? kind : "groups",
-    columns: columns.map((c) => ({
-      name: String(c.name ?? ""),
-      values: [...(c.values ?? []).map((v) => String(v ?? "")), ...Array(length - (c.values?.length ?? 0)).fill("")],
-    })),
+    columns: columns.map((c) => {
+      const column = {
+        name: String(c.name ?? ""),
+        values: [...(c.values ?? []).map((v) => String(v ?? "")), ...Array(length - (c.values?.length ?? 0)).fill("")],
+      };
+      // The key is left off entirely when nothing is excluded, so a figure that
+      // never used the feature is written exactly as it was before.
+      const flags = (c.excluded ?? []).map(Boolean);
+      if (flags.some(Boolean)) column.excluded = flags;
+      return column;
+    }),
   };
 }
 
@@ -376,17 +427,53 @@ export function applyDatasetOp(dataset, op) {
       const length = rows + Math.max(1, op.count ?? 1);
       return { ...dataset, columns: columns.map((c) => ({ ...c, values: padTo(c.values, length) })) };
     }
-    case "removeRow":
+    case "removeRow": {
       if (!(op.row >= 0) || op.row >= rows) return dataset;
+      const drop = (list) => list.filter((_, r) => r !== op.row);
       return {
         ...dataset,
-        columns: columns.map((c) => ({ ...c, values: padTo(c.values, rows).filter((_, r) => r !== op.row) })),
+        columns: columns.map((c) => {
+          const next = { ...c, values: drop(padTo(c.values, rows)) };
+          // Flags follow their values up a row, or the exclusion would slide
+          // onto whatever took the deleted row's place.
+          if (c.excluded) next.excluded = drop(padTo(c.excluded, rows).map(Boolean));
+          return next;
+        }),
       };
+    }
+    case "exclude": {
+      if (!columns[op.col] || !(op.row >= 0)) return dataset;
+      const on = op.on !== false;
+      if (Boolean(columns[op.col].excluded?.[op.row]) === on) return dataset;
+      return {
+        ...dataset,
+        columns: columns.map((c, i) => {
+          if (i !== op.col) return c;
+          const flags = [...padTo(c.excluded ?? [], Math.max(rows, op.row + 1)).map(Boolean)];
+          flags[op.row] = on;
+          const next = { ...c };
+          if (flags.some(Boolean)) next.excluded = flags;
+          else delete next.excluded;
+          return next;
+        }),
+      };
+    }
     case "rename":
       // Kept exactly as typed, spaces and all, so a name can be typed a letter at a time.
       return { ...dataset, name: String(op.name ?? "") };
     case "setKind":
       return DATASET_KINDS[op.kind] ? { ...dataset, kind: op.kind } : dataset;
+    case "spread": {
+      // Long format into groups. The label and value columns are replaced by
+      // one column per label, so the other columns of a wider table would have
+      // nowhere to go: only the two named columns survive, and the caller is
+      // expected to have checked that is what the table is.
+      const { labelCol = 0, valueCol = 1 } = op;
+      if (!columns[labelCol] || !columns[valueCol] || labelCol === valueCol) return dataset;
+      const spread = spreadColumns(columns[labelCol].values, columns[valueCol].values, columns[valueCol].excluded ?? []);
+      if (spread.length < 2) return dataset;
+      return createDataset({ id: dataset.id, name: dataset.name, kind: "groups", columns: spread });
+    }
     default:
       return dataset;
   }
@@ -436,30 +523,43 @@ const DELIMITER_NAMES = { "\t": "tab", ";": "semicolon", ",": "comma" };
 export const delimiterName = (d) => DELIMITER_NAMES[d] ?? "comma";
 
 /**
- * Turn parsed rows into a dataset.
+ * A table split into its column names and its numbers.
  *
- * A first row with any text that is not a number is taken as column names.
+ * A first row with any text that is not a number is taken as column names. The
+ * rule lives here rather than in each caller so that the importer and the
+ * shape guess that precedes it can never disagree about where the data starts.
+ */
+export function splitHeader(rows) {
+  const clean = (rows ?? []).filter((r) => r.some((c) => c !== ""));
+  if (clean.length === 0) return null;
+  const hasHeader = clean[0].some((c) => c !== "" && !isNumeric(c));
+  return {
+    header: hasHeader ? clean[0] : null,
+    body: hasHeader ? clean.slice(1) : clean,
+    width: Math.max(...clean.map((r) => r.length)),
+  };
+}
+
+/**
+ * Turn parsed rows into a dataset of the given kind.
+ *
  * Two columns where one holds labels and the other numbers ("long" format, as
  * R and Python write it) are spread into one column per label.
  */
 export function datasetFromRows(rows, { kind = "groups", name = "Imported data" } = {}) {
-  const clean = rows.filter((r) => r.some((c) => c !== ""));
-  if (clean.length === 0) return null;
-  const hasHeader = clean[0].some((c) => c !== "" && !isNumeric(c));
-  const header = hasHeader ? clean[0] : null;
-  const body = hasHeader ? clean.slice(1) : clean;
-  const width = Math.max(...clean.map((r) => r.length));
+  const split = splitHeader(rows);
+  if (!split) return null;
+  const { header, body, width } = split;
 
   if (kind === "groups" && width === 2 && body.length > 0) {
     const firstIsLabels = body.every((r) => r[0] !== "" && !isNumeric(r[0]));
     const secondIsNumbers = body.every((r) => r[1] === "" || isNumeric(r[1]));
     if (firstIsLabels && secondIsNumbers) {
-      const groups = new Map();
-      for (const [label, value] of body) {
-        if (!groups.has(label)) groups.set(label, []);
-        groups.get(label).push(value);
-      }
-      return createDataset({ name, kind, columns: [...groups].map(([label, values]) => ({ name: label, values })) });
+      return createDataset({
+        name,
+        kind,
+        columns: spreadColumns(body.map((r) => r[0]), body.map((r) => r[1])),
+      });
     }
   }
 
@@ -482,6 +582,52 @@ export function datasetFromRows(rows, { kind = "groups", name = "Imported data" 
     values: body.map((r) => r[i] ?? ""),
   }));
   return createDataset({ name, kind, columns });
+}
+
+/**
+ * One column per label: the long format a label column and a value column
+ * describe, turned into the groups Morphly draws.
+ *
+ * Labels keep the order they first appear in, so the graph reads down the table
+ * rather than alphabetically. A row whose label is blank belongs to no group and
+ * is left out.
+ */
+export function spreadColumns(labels, values, flags = []) {
+  const groups = new Map();
+  labels.forEach((raw, i) => {
+    const label = String(raw ?? "").trim();
+    if (label === "") return;
+    if (!groups.has(label)) groups.set(label, { values: [], excluded: [] });
+    const group = groups.get(label);
+    group.values.push(String(values[i] ?? ""));
+    group.excluded.push(Boolean(flags[i]));
+  });
+  return [...groups].map(([name, group]) => {
+    const column = { name, values: group.values };
+    if (group.excluded.some(Boolean)) column.excluded = group.excluded;
+    return column;
+  });
+}
+
+/**
+ * Whether a dataset is a long table waiting to be spread.
+ *
+ * Importing a two column long table already spreads it, but a table typed by
+ * hand never went through the importer, so one column names the rows and the
+ * other holds every number and the graph draws a single box. Returns what the
+ * spread would do, or null when the dataset is not that shape.
+ */
+export function suggestSpread(dataset) {
+  if (dataset?.kind !== "groups" || dataset.columns.length !== 2) return null;
+  const described = describeColumns(dataset);
+  const labelCol = described.findIndex((c) => c.numbers === 0 && c.other >= 2);
+  const valueCol = described.findIndex((c) => c.numbers >= 2 && c.other === 0);
+  if (labelCol < 0 || valueCol < 0 || labelCol === valueCol) return null;
+  const groups = spreadColumns(dataset.columns[labelCol].values, dataset.columns[valueCol].values);
+  // One label is not a comparison, and labels that never repeat would give a
+  // column of one value each, which is the table it already has.
+  if (groups.length < 2 || groups.every((g) => g.values.length < 2)) return null;
+  return { labelCol, valueCol, labels: groups.map((g) => g.name) };
 }
 
 /**

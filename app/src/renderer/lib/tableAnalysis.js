@@ -14,7 +14,7 @@
  */
 
 import { adjustBenjaminiHochberg, adjustBonferroni, formatStat, formatP } from "./stats";
-import { parseNumber, rowCount } from "./datasets";
+import { cellNumber, parseNumber, rowCount } from "./datasets";
 import {
   tableMatrix,
   numericColumns,
@@ -22,6 +22,7 @@ import {
   pca,
   correlationMatrix,
   clusterRows,
+  CLUSTER_MAX_ROWS,
   rocCurve,
   classLabels,
   blandAltman,
@@ -96,11 +97,22 @@ export const RESULT_ADJUSTMENTS = [
   ["none", "None"],
 ];
 
+// A row without a p value was not tested, so it neither gets an adjusted value
+// nor counts towards how many tests there were (R's p.adjust drops NA the same
+// way). Counting it as p = 1 would make every other row look less significant.
 const adjust = (ps, method) => {
-  const finite = ps.map((p) => (Number.isFinite(p) ? p : 1));
-  if (method === "bonferroni") return adjustBonferroni(finite);
-  if (method === "none") return finite;
-  return adjustBenjaminiHochberg(finite);
+  const tested = [];
+  ps.forEach((p, i) => {
+    if (Number.isFinite(p)) tested.push(i);
+  });
+  const values = tested.map((i) => ps[i]);
+  const adjusted =
+    method === "bonferroni" ? adjustBonferroni(values) : method === "none" ? values : adjustBenjaminiHochberg(values);
+  const out = ps.map(() => NaN);
+  tested.forEach((row, k) => {
+    out[row] = adjusted[k];
+  });
+  return out;
 };
 
 /**
@@ -310,7 +322,7 @@ export function analyseTable(dataset, plot = {}) {
             const of = [];
             let seen = 0;
             for (let r = 0; r < rowCount(dataset); r += 1) {
-              const values = chosen.map((c) => parseNumber(dataset.columns[c]?.values[r]));
+              const values = chosen.map((c) => cellNumber(dataset, c, r));
               if (!values.every(Number.isFinite)) continue;
               const label = String(all[r] ?? "").trim() || "Ungrouped";
               if (!names.includes(label)) names.push(label);
@@ -339,13 +351,31 @@ export function analyseTable(dataset, plot = {}) {
   // Heatmap.
   const scaling = plot.scaleRows ?? "row";
   const values = scaling === "row" ? zScoreRows(matrix.rows) : matrix.rows;
-  const rowOrder = plot.clusterRows === false ? values.map((_, i) => i) : clusterRows(values).order;
+  const warnings = [];
+  let rowOrder;
+  if (plot.clusterRows === false) rowOrder = values.map((_, i) => i);
+  else if (values.length > CLUSTER_MAX_ROWS) {
+    rowOrder = values.map((_, i) => i);
+    warnings.push(
+      `Clustering needs every pairwise distance, which is too much for ${values.length} rows (the limit is ${CLUSTER_MAX_ROWS}). The rows are drawn in table order; filter to the most variable rows to cluster them.`
+    );
+  } else rowOrder = clusterRows(values).order;
   const columnOrder =
     plot.clusterColumns === false || matrix.colNames.length < 2
       ? matrix.colNames.map((_, i) => i)
       : clusterRows(matrix.colNames.map((_, c) => values.map((row) => row[c]))).order;
-  const flat = values.flat().filter(Number.isFinite);
-  const extent = Math.max(Math.abs(Math.min(...flat)), Math.abs(Math.max(...flat)));
+  // A loop rather than Math.min(...flat): spreading a table of a few hundred
+  // thousand cells overflows the call stack.
+  let lowest = Infinity;
+  let highest = -Infinity;
+  for (const row of values) {
+    for (const v of row) {
+      if (!Number.isFinite(v)) continue;
+      if (v < lowest) lowest = v;
+      if (v > highest) highest = v;
+    }
+  }
+  const extent = Math.max(Math.abs(lowest), Math.abs(highest));
   return {
     kind: "table",
     plot: "heatmap",
@@ -355,13 +385,13 @@ export function analyseTable(dataset, plot = {}) {
     rowOrder,
     columnOrder,
     scaling,
-    range: scaling === "row" ? [-extent, extent] : [Math.min(...flat), Math.max(...flat)],
+    range: scaling === "row" ? [-extent, extent] : [lowest, highest],
     summary: `${matrix.rows.length} rows by ${matrix.colNames.length} columns`,
     extra:
       scaling === "row"
         ? "Each row is shown as a z score, so rows with different overall levels can share one colour scale."
         : "The numbers are drawn as they are, so a loud row dominates the colour scale.",
-    warnings: [],
+    warnings,
   };
 }
 

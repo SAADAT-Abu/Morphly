@@ -9,7 +9,7 @@
  * any machine.
  */
 
-import { columnNumbers, completeRows, groupedFactors, countsTable } from "./datasets";
+import { columnNumbers, completeRows, groupedFactors, countsTable, plottedGroups } from "./datasets";
 import { fitModel, MODELS } from "./curveFit";
 import { survivalGroups, compareSurvival } from "./survival";
 import { parseNumber } from "./datasets";
@@ -110,8 +110,9 @@ export function availableTests(groupCount, paired) {
 }
 
 /** The columns a groups graph draws: those holding at least one number. */
-export const plottedGroups = (dataset) =>
-  dataset.columns.map((_, i) => i).filter((i) => columnNumbers(dataset, i).length > 0);
+// Re-exported so that the panel and the analyses go on importing it from here,
+// while there is one implementation of the rule, in lib/datasets.js.
+export { plottedGroups };
 
 const pairKey = (i, j) => `${i}-${j}`;
 
@@ -208,9 +209,11 @@ const pPhrase = (p) => (p < 0.0001 ? "p < 0.0001" : `p = ${formatP(p)}`);
  */
 export function analyseGroups(
   dataset,
-  { test = "auto", paired = false, normality = "shapiro", flagOutliers = true, control = 0 } = {}
+  { test = "auto", paired = false, normality = "shapiro", flagOutliers = true, control = 0, hidden = [] } = {}
 ) {
-  let cols = plottedGroups(dataset);
+  // The statistics are run on exactly the groups the graph draws, so a group
+  // left off the graph is not quietly still in the test.
+  let cols = plottedGroups(dataset, { hiddenColumns: hidden });
   if (cols.length < 2) return { error: "Add a second group to compare." };
 
   let groups;
@@ -285,7 +288,7 @@ export function analyseGroups(
     pairs = [{ i: 0, j: 1, p: res.p }];
     if (chosen === "student" || chosen === "welch" || chosen === "pairedt") {
       const size = effectSizeD(x, y);
-      effect = `Cohen's d = ${formatStat(size.d)} (${size.magnitude}); Hedges' g ${formatStat(size.g)}, 95% CI ${formatStat(size.low)} to ${formatStat(size.high)}`;
+      if (Number.isFinite(size.d)) effect = `Cohen's d = ${formatStat(size.d)} (${size.magnitude}); Hedges' g ${formatStat(size.g)}, 95% CI ${formatStat(size.low)} to ${formatStat(size.high)}`;
     }
   } else if (chosen === "anova") {
     const res = oneWayAnova(groups);

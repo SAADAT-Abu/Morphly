@@ -9,6 +9,8 @@
 import React, { useState } from "react";
 import { useStore } from "../store";
 import { DATASET_KINDS, blankDataset, parseTable, datasetFromRows, rowCount } from "../lib/datasets";
+import { guessShape } from "../lib/shapeGuess";
+import DeriveDialog from "./DeriveDialog";
 
 export default function DataPanel({ onGraph, flash }) {
   const datasets = useStore((s) => s.datasets);
@@ -19,7 +21,12 @@ export default function DataPanel({ onGraph, flash }) {
   const openData = useStore((s) => s.openData);
   const addDataset = useStore((s) => s.addDataset);
   const deleteDataset = useStore((s) => s.deleteDataset);
-  const [kind, setKind] = useState("groups");
+  // "auto" reads the shape from the file itself, which is what the person
+  // nearly always wants: the columns already say what they are. The two named
+  // shapes stay for an empty table, where there is no file to read.
+  const [kind, setKind] = useState("auto");
+  // The dataset being rearranged, if any.
+  const [deriving, setDeriving] = useState(null);
 
   // Graphs on every page, the active one live.
   const graphs = pages
@@ -34,15 +41,27 @@ export default function DataPanel({ onGraph, flash }) {
       flash?.(`Could not import the table: ${res.error}`);
       return;
     }
-    const ds = datasetFromRows(parseTable(res.text).rows, { kind, name: res.name });
+    const { rows } = parseTable(res.text);
+    const guess = kind === "auto" ? guessShape(rows) : null;
+    const shape = guess?.shape ?? (kind === "auto" ? "groups" : kind);
+    const ds = datasetFromRows(rows, { kind: shape, name: res.name });
     if (!ds) {
       flash?.("That file has no table in it");
       return;
     }
     openData(addDataset(ds));
+    // Say how it was read, always, so a wrong reading is caught at the table
+    // rather than in the graph.
+    if (guess) {
+      flash?.(
+        guess.shape
+          ? `Read as ${DATASET_KINDS[guess.shape].label.toLowerCase()}: ${guess.reason}`
+          : `Read as groups. ${guess.reason}`,
+      );
+    }
   };
 
-  const newTable = () => openData(addDataset(blankDataset(kind)));
+  const newTable = () => openData(addDataset(blankDataset(kind === "auto" ? "groups" : kind)));
 
   return (
     <div className="panel data-panel">
@@ -73,6 +92,13 @@ export default function DataPanel({ onGraph, flash }) {
                 </button>
                 <button
                   className="ghost small"
+                  title="Build a new table from this one: pick what the columns mean and which rows to use"
+                  onClick={() => setDeriving(d.id)}
+                >
+                  Rearrange…
+                </button>
+                <button
+                  className="ghost small"
                   disabled={n > 0}
                   title={n > 0 ? "Remove its graphs first" : "Remove this data from the figure"}
                   onClick={() => deleteDataset(d.id)}
@@ -88,6 +114,7 @@ export default function DataPanel({ onGraph, flash }) {
           <label className="field">
             <span>New data is</span>
             <select value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="auto">Read from the file</option>
               <option value="groups">Groups (each column a group)</option>
               <option value="xy">X and Y (first column X)</option>
             </select>
@@ -102,6 +129,17 @@ export default function DataPanel({ onGraph, flash }) {
           </div>
         </div>
       </div>
+      {deriving && datasets.some((d) => d.id === deriving) && (
+        <DeriveDialog
+          dataset={datasets.find((d) => d.id === deriving)}
+          onClose={() => setDeriving(null)}
+          onMake={(made) => {
+            setDeriving(null);
+            openData(addDataset(made));
+            flash?.(`Made ${made.name}, ${DATASET_KINDS[made.kind].label.toLowerCase()}`);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -181,6 +181,18 @@ describe("clustering rows", () => {
     expect(Math.abs(at(0) - at(1))).toBe(1);
   });
 
+  it("clusters a thousand rows in reasonable time", () => {
+    let seed = 3;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const rows = Array.from({ length: 1000 }, () => Array.from({ length: 8 }, rnd));
+    const start = performance.now();
+    const { order, heights } = clusterRows(rows);
+    expect(performance.now() - start).toBeLessThan(3000); // was about 90 seconds
+    expect([...order].sort((a, b) => a - b)).toEqual(rows.map((_, i) => i));
+    // Average linkage never merges at a smaller height than before.
+    for (let i = 1; i < heights.length; i += 1) expect(heights[i]).toBeGreaterThanOrEqual(heights[i - 1] - 1e-12);
+  });
+
   it("has nothing to do with one row", () => {
     expect(clusterRows([[1, 2]]).order).toEqual([0]);
   });

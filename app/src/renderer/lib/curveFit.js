@@ -123,7 +123,10 @@ export function fitCurve({ x, y, model, start, maxSteps = 200, tolerance = 1e-10
   );
   const inverse = invert(jtj);
   const covariance = inverse ? inverse.map((row) => row.map((value) => value * mse)) : null;
-  const errors = covariance ? covariance.map((row, i) => Math.sqrt(Math.max(0, row[i]))) : parameters.map(() => NaN);
+  // A negative variance means the fit is numerically singular (the data cannot
+  // pin that parameter down). Report the error as unknown, not as zero, which
+  // would read as a perfectly determined parameter.
+  const errors = covariance ? covariance.map((row, i) => (row[i] >= 0 ? Math.sqrt(row[i]) : NaN)) : parameters.map(() => NaN);
   const tCritical = df > 0 ? tquantile(0.975, df) : NaN;
 
   const mean = y.reduce((sum, v) => sum + v, 0) / n;

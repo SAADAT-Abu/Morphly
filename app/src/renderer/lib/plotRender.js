@@ -49,7 +49,15 @@ export {
   legendPlacement,
   legendWidth,
 } from "./plotDraw";
-import { columnNumbers, completeRows, groupedFactors, parseNumber, replicateMeans } from "./datasets";
+import {
+  cellNumber,
+  columnNumbers,
+  completeRows,
+  groupedFactors,
+  parseNumber,
+  plottedGroups,
+  replicateMeans,
+} from "./datasets";
 import { describe, kernelDensity, histogramBins } from "./stats";
 
 export const GROUP_KINDS = [
@@ -142,6 +150,7 @@ export function defaultPlot(kind = "bar", { fontSize = 28 } = {}) {
     control: 0,
     paired: false,
     brackets: {},
+    hiddenColumns: [],
     fit: false,
     // Settings for the graphs built for bioinformatics. Anything with a
     // sensible automatic choice is left out on purpose, so that Morphly can
@@ -163,17 +172,23 @@ export function defaultPlot(kind = "bar", { fontSize = 28 } = {}) {
 // Groups: bar, dot plot, box and whiskers
 // ---------------------------------------------------------------------------
 
+// Missing uncertainty does not expand the axis or draw an error bar.
+function errorWidth(summary, error) {
+  const width = error === "sem" ? summary?.sem : error === "ci" ? summary?.ci : summary?.sd;
+  return Number.isFinite(width) ? width : 0;
+}
+
 function groupsSvg(element, dataset, brackets) {
   const plot = element.plot;
   const W = element.width;
   const H = element.height;
   const f = plot.fontSize ?? 28;
   const sw = Math.max(1, f * 0.075);
-  const cols = dataset.columns.map((_, i) => i).filter((i) => columnNumbers(dataset, i).length > 0);
+  const cols = plottedGroups(dataset, plot);
   if (cols.length === 0) return message(W, H, "Add numbers to the data to draw this graph", f);
 
   const stats = cols.map((c) => describe(columnNumbers(dataset, c)));
-  const errOf = (s) => (plot.error === "sem" ? s.sem : plot.error === "ci" ? s.ci : s.sd);
+  const errOf = (s) => errorWidth(s, plot.error);
   let dataLo = Infinity;
   let dataHi = -Infinity;
   stats.forEach((s) => {
@@ -220,7 +235,7 @@ function groupsSvg(element, dataset, brackets) {
     const rowCount = Math.max(0, ...cols.map((c) => dataset.columns[c].values.length));
     for (let row = 0; row < rowCount; row += 1) {
       const onRow = cols
-        .map((c, i) => ({ i, value: parseNumber(dataset.columns[c].values[row]) }))
+        .map((c, i) => ({ i, value: cellNumber(dataset, c, row) }))
         .filter((p) => Number.isFinite(p.value));
       if (onRow.length < 2) continue;
       const d = onRow.map((p, k) => `${k === 0 ? "M" : "L"}${r2(cx(p.i))} ${r2(clampY(p.value))}`).join(" ");
@@ -499,7 +514,7 @@ function superSvg(element, dataset, brackets) {
 
   const means = replicateMeans(dataset);
   const summary = conditions.map((_, col) => describe(columnNumbers(means, col)));
-  const errOf = (s) => (!s ? 0 : plot.error === "sem" ? s.sem : plot.error === "ci" ? s.ci : s.sd);
+  const errOf = (s) => errorWidth(s, plot.error);
 
   let dataHi = -Infinity;
   let dataLo = Infinity;
@@ -659,7 +674,7 @@ function pieSvg(element, dataset) {
   const H = element.height;
   const f = plot.fontSize ?? 28;
   const sw = Math.max(1, f * 0.075);
-  const cols = dataset.columns.map((_, i) => i).filter((i) => columnNumbers(dataset, i).length > 0);
+  const cols = plottedGroups(dataset, plot);
   const values = cols.map((c) => Math.max(0, describe(columnNumbers(dataset, c)).mean));
   const total = values.reduce((sum, v) => sum + v, 0);
   if (cols.length === 0 || total <= 0) return message(W, H, "Add positive numbers to draw a pie", f);
@@ -718,7 +733,7 @@ function histogramSvg(element, dataset) {
   const H = element.height;
   const f = plot.fontSize ?? 28;
   const sw = Math.max(1, f * 0.075);
-  const cols = dataset.columns.map((_, i) => i).filter((i) => columnNumbers(dataset, i).length > 0);
+  const cols = plottedGroups(dataset, plot);
   if (cols.length === 0) return message(W, H, "Add numbers to draw a histogram", f);
 
   const all = cols.flatMap((c) => columnNumbers(dataset, c));
@@ -831,7 +846,7 @@ function groupedSvg(element, dataset, brackets) {
   const kind = GROUPED_KINDS.some(([id]) => id === plot.kind) ? plot.kind : "bar";
   const stacked = kind === "stacked" || kind === "stacked100";
   const stats = levels.map((level) => conditions.map((c) => describe(valuesAt(level, c.name))));
-  const errOf = (s) => (!s ? 0 : plot.error === "sem" ? s.sem : plot.error === "ci" ? s.ci : s.sd);
+  const errOf = (s) => errorWidth(s, plot.error);
 
   let dataHi = 0;
   let dataLo = 0;

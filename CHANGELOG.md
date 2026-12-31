@@ -87,6 +87,18 @@ Planned work is described in the [roadmap](README.md#roadmap).
   left out in that case, and D'Agostino-Pearson skips constant data like the
   other normality tests. Dunn's p-values no longer round to zero for very large
   rank differences.
+- **Survival comparisons with three or more groups now match R.** The log-rank
+  test used a rough sum of observed against expected counts instead of the full
+  covariance that `survdiff` uses (a three group example gave 4.76 where R gives
+  5.36), and the Gehan-Breslow-Wilcoxon test only ever looked at the first
+  group. The median survival is now halfway to the next event when the curve
+  sits exactly on a half, as R reports it.
+- **Rows without a p value no longer count as tests in a volcano plot.** They
+  were treated as p = 1 and counted when correcting for multiple testing, which
+  made every other gene look less significant. They are now left out of the
+  correction and off the plot.
+- **A heatmap of a very large table no longer fails.** Finding the colour range
+  of a few hundred thousand cells ran out of stack.
 
 ## [0.5.2] - 2026-10-01
 

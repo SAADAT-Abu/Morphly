@@ -26,6 +26,11 @@ const dataset = createDataset({
 });
 
 describe("Kaplan-Meier", () => {
+  it("median is halfway to the next event when the curve sits exactly on a half (R: 5.5)", () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ time: i + 1, event: true }));
+    expect(kaplanMeier(ten).median).toBe(5.5);
+  });
+
   const records = time.map((t, i) => ({ time: t, event: event[i] === 1 }));
 
   it("steps down only when the event happens", () => {
@@ -106,6 +111,21 @@ describe("comparing curves", () => {
     expect(gehan.p).toBeLessThan(0.001);
     // The two tests disagree in size, which is the point of having both.
     expect(gehan.chi2).not.toBeCloseTo(logRank.chi2, 3);
+  });
+
+  it("three groups use the full covariance, as survdiff() (chisq 5.359036, p 0.0686)", () => {
+    const times = [5, 8, 12, 15, 20, 22, 30, 31, 40, 45, 3, 6, 9, 11, 14, 18, 25, 27, 33, 38, 10, 16, 19, 24, 28, 35, 42, 48, 50, 52];
+    const events = [1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1];
+    const groups = ["a", "b", "c"].map((name, g) => ({
+      name,
+      records: times.slice(g * 10, g * 10 + 10).map((t, i) => ({ time: t, event: events[g * 10 + i] === 1 })),
+    }));
+    const result = compareSurvival(groups);
+    close(result.logRank.chi2, 5.359036, 1e-6);
+    expect(result.logRank.df).toBe(2);
+    expect(result.gehan.df).toBe(2);
+    // Two of the three still agree with R's two-group answer.
+    close(compareSurvival(groups.slice(0, 2)).logRank.chi2, 0.903947, 1e-5);
   });
 
   it("has nothing to compare with one group", () => {

@@ -96,11 +96,22 @@ export const RESULT_ADJUSTMENTS = [
   ["none", "None"],
 ];
 
+// A row without a p value was not tested, so it neither gets an adjusted value
+// nor counts towards how many tests there were (R's p.adjust drops NA the same
+// way). Counting it as p = 1 would make every other row look less significant.
 const adjust = (ps, method) => {
-  const finite = ps.map((p) => (Number.isFinite(p) ? p : 1));
-  if (method === "bonferroni") return adjustBonferroni(finite);
-  if (method === "none") return finite;
-  return adjustBenjaminiHochberg(finite);
+  const tested = [];
+  ps.forEach((p, i) => {
+    if (Number.isFinite(p)) tested.push(i);
+  });
+  const values = tested.map((i) => ps[i]);
+  const adjusted =
+    method === "bonferroni" ? adjustBonferroni(values) : method === "none" ? values : adjustBenjaminiHochberg(values);
+  const out = ps.map(() => NaN);
+  tested.forEach((row, k) => {
+    out[row] = adjusted[k];
+  });
+  return out;
 };
 
 /**
@@ -344,8 +355,18 @@ export function analyseTable(dataset, plot = {}) {
     plot.clusterColumns === false || matrix.colNames.length < 2
       ? matrix.colNames.map((_, i) => i)
       : clusterRows(matrix.colNames.map((_, c) => values.map((row) => row[c]))).order;
-  const flat = values.flat().filter(Number.isFinite);
-  const extent = Math.max(Math.abs(Math.min(...flat)), Math.abs(Math.max(...flat)));
+  // A loop rather than Math.min(...flat): spreading a table of a few hundred
+  // thousand cells overflows the call stack.
+  let lowest = Infinity;
+  let highest = -Infinity;
+  for (const row of values) {
+    for (const v of row) {
+      if (!Number.isFinite(v)) continue;
+      if (v < lowest) lowest = v;
+      if (v > highest) highest = v;
+    }
+  }
+  const extent = Math.max(Math.abs(lowest), Math.abs(highest));
   return {
     kind: "table",
     plot: "heatmap",
@@ -355,7 +376,7 @@ export function analyseTable(dataset, plot = {}) {
     rowOrder,
     columnOrder,
     scaling,
-    range: scaling === "row" ? [-extent, extent] : [Math.min(...flat), Math.max(...flat)],
+    range: scaling === "row" ? [-extent, extent] : [lowest, highest],
     summary: `${matrix.rows.length} rows by ${matrix.colNames.length} columns`,
     extra:
       scaling === "row"

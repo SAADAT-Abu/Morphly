@@ -46,7 +46,14 @@ export function kaplanMeier(records) {
   // Median survival: the first time the curve reaches or passes a half. It
   // does not exist when the curve never gets that low, which is worth saying
   // rather than hiding.
-  const median = steps.find((step) => step.survival <= 0.5)?.time ?? null;
+  // When the curve lands exactly on a half, R takes the middle of that time and
+  // the next time an event happens, so 5.5 for ten events at 1 to 10.
+  const medianAt = steps.findIndex((step) => step.survival <= 0.5 + 1e-12);
+  let median = medianAt < 0 ? null : steps[medianAt].time;
+  if (medianAt >= 0 && Math.abs(steps[medianAt].survival - 0.5) < 1e-12) {
+    const next = steps.slice(medianAt + 1).find((step) => step.events > 0);
+    if (next) median = (median + next.time) / 2;
+  }
   return {
     steps,
     median,
@@ -63,6 +70,30 @@ export function kaplanMeier(records) {
       return value;
     },
   };
+}
+
+/**
+ * d' V^-1 d over the first k - 1 groups (the last is determined by the others,
+ * so its row would make the matrix singular), as survdiff() does. Returns 0
+ * when there is no variance to measure against.
+ */
+function quadraticForm(d, V) {
+  const m = d.length - 1;
+  const a = Array.from({ length: m }, (_, i) => [...V[i].slice(0, m), d[i]]);
+  for (let col = 0; col < m; col += 1) {
+    let pivot = col;
+    for (let r = col + 1; r < m; r += 1) if (Math.abs(a[r][col]) > Math.abs(a[pivot][col])) pivot = r;
+    if (!(Math.abs(a[pivot][col]) > 1e-12)) return 0;
+    [a[col], a[pivot]] = [a[pivot], a[col]];
+    for (let r = 0; r < m; r += 1) {
+      if (r === col) continue;
+      const f = a[r][col] / a[col][col];
+      for (let c = col; c <= m; c += 1) a[r][c] -= f * a[col][c];
+    }
+  }
+  let total = 0;
+  for (let i = 0; i < m; i += 1) total += d[i] * (a[i][m] / a[i][i]);
+  return total;
 }
 
 /**
@@ -85,13 +116,13 @@ export function compareSurvival(groups) {
 
   const observed = new Array(k).fill(0);
   const expected = new Array(k).fill(0);
-  let logRank = 0;
-  let gehan = 0;
-  // The variance of the difference, summed over times, for each test.
-  let logRankVariance = 0;
-  let gehanVariance = 0;
+  // Weighted differences (observed - expected) per group, and their
+  // covariance, summed over the event times. The log-rank test weights every
+  // time by 1, Gehan-Breslow-Wilcoxon by the number at risk.
   const diffs = new Array(k).fill(0);
   const gehanDiffs = new Array(k).fill(0);
+  const covariance = Array.from({ length: k }, () => new Array(k).fill(0));
+  const gehanCovariance = Array.from({ length: k }, () => new Array(k).fill(0));
 
   for (const time of times) {
     const atRisk = groups.map((g) => g.records.filter((r) => r.time >= time).length);
@@ -107,22 +138,21 @@ export function compareSurvival(groups) {
       diffs[i] += events[i] - expectedHere;
       gehanDiffs[i] += totalAtRisk * (events[i] - expectedHere);
     }
-    // Variance of the first group's count, which is all that is needed for
-    // two groups; for more, the same quantity summed is a fair test.
-    const share = atRisk[0] / totalAtRisk;
-    const variance =
-      (totalEvents * share * (1 - share) * (totalAtRisk - totalEvents)) / (totalAtRisk - 1 || 1);
-    logRankVariance += variance;
-    gehanVariance += totalAtRisk * totalAtRisk * variance;
+    // Hypergeometric covariance of the event counts at this time.
+    const scale = (totalEvents * (totalAtRisk - totalEvents)) / (totalAtRisk - 1);
+    for (let i = 0; i < k; i += 1) {
+      for (let j = 0; j < k; j += 1) {
+        const v = scale * (atRisk[i] / totalAtRisk) * ((i === j ? 1 : 0) - atRisk[j] / totalAtRisk);
+        covariance[i][j] += v;
+        gehanCovariance[i][j] += totalAtRisk * totalAtRisk * v;
+      }
+    }
   }
 
-  logRank = logRankVariance > 0 ? (diffs[0] * diffs[0]) / logRankVariance : 0;
-  gehan = gehanVariance > 0 ? (gehanDiffs[0] * gehanDiffs[0]) / gehanVariance : 0;
-  // With more than two groups, the sum over groups of (O - E) squared over E
-  // is the usual chi-square, which is what survdiff reports.
-  const pooled = observed.reduce((sum, o, i) => sum + (expected[i] > 0 ? (o - expected[i]) ** 2 / expected[i] : 0), 0);
   const df = k - 1;
-  const statistic = k === 2 ? logRank : pooled;
+  const logRank = quadraticForm(diffs, covariance);
+  const gehan = quadraticForm(gehanDiffs, gehanCovariance);
+  const statistic = logRank;
 
   let hazardRatio = null;
   if (k === 2 && expected[0] > 0 && expected[1] > 0 && observed[0] > 0 && observed[1] > 0) {
@@ -141,7 +171,7 @@ export function compareSurvival(groups) {
     expected,
     df,
     logRank: { chi2: statistic, df, p: chisqUpper(statistic, df) },
-    gehan: { chi2: gehan, df: 1, p: chisqUpper(gehan, 1) },
+    gehan: { chi2: gehan, df, p: chisqUpper(gehan, df) },
     hazardRatio,
   };
 }
